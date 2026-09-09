@@ -1,32 +1,28 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Redirect } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { useAuth } from '@/hooks/useAuth';
+
+/** Entry gate: send to the roster home when signed in, otherwise to login. */
 export default function Index() {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <Text style={styles.title}>Shift Roster</Text>
-      <Text style={styles.subtitle}>Foundation scaffold — Milestone 1</Text>
-    </View>
-  );
+  const { session, initializing } = useAuth();
+
+  if (initializing) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#208AEF" />
+      </View>
+    );
+  }
+
+  return <Redirect href={session ? '/home' : '/login'} />;
 }
 
 const styles = StyleSheet.create({
-  container: {
+  center: {
     flex: 1,
-    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#111',
-  },
-  subtitle: {
-    marginTop: 8,
-    fontSize: 15,
-    color: '#666',
+    backgroundColor: '#fff',
   },
 });
