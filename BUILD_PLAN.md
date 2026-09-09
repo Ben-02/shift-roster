@@ -60,10 +60,11 @@ create table assignments (
 -- branches is physically impossible but not blocked by constraint — show a
 -- soft warning in the UI instead (keeps edge-case flexibility).
 
--- Week lock, keyed by the Tuesday that starts the pay week.
+-- Week lock, keyed by the Monday that starts the pay week (see CLAUDE.md
+-- weekStart ruling: pay week runs Monday–Sunday).
 create table week_locks (
   branch_id uuid not null references branches,
-  week_start date not null,            -- always a Tuesday
+  week_start date not null,            -- always a Monday
   locked boolean not null default true,
   locked_by uuid references profiles,
   locked_at timestamptz not null default now(),
@@ -94,7 +95,7 @@ not a table:
 | dinner  | Tue–Sun | 17:00         | 20:30       |
 
 Weekly hours = client-side or SQL view: for a given branch and week_start
-(Tuesday), sum `end_time - start_time` per employee across that Tue–Sun range.
+(Monday), sum `end_time - start_time` per employee across that Mon–Sun week.
 Never sum across branches.
 
 RLS: enable on every table; policy = any authenticated user has full

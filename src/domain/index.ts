@@ -1,0 +1,8 @@
+/** Domain layer barrel. Pure TypeScript, zero dependencies, no I/O. */
+export * from './types';
+export * from './time';
+export * from './week';
+export * from './serviceTemplates';
+export * from './schedule';
+export * from './hours';
+export * from './staffing';

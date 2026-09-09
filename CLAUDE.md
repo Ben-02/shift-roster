@@ -24,8 +24,17 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
 
 ## Domain rules (locked — do not reinterpret)
 
-- Restaurant week is **Tuesday–Sunday**. Monday is closed by default. Any day can
-  be explicitly marked open or closed (public holidays etc.).
+- The **pay week runs Monday–Sunday** (7 days, Monday first). Trading days are
+  **Tuesday–Sunday**; **Monday is closed by default** and has never been used, but
+  any day (including Monday) can be explicitly marked open or closed (public
+  holidays etc.). The roster grid shows all 7 days in **Mon–Sun** order.
+- **Week identity / `weekStart(date)`:** every date maps to exactly one pay week,
+  identified by the **Monday** that starts it. `weekStart(date)` = the Monday of
+  the Mon–Sun week containing that date (a Monday maps to itself, i.e. the week
+  ending the upcoming Sunday; a Sunday maps back to the Monday 6 days earlier).
+  `week_locks.week_start` and all week keys store this **Monday**. Hours are
+  counted and the week is finalized after Sunday dinner. (Ruling: 2026-09-10 —
+  supersedes any earlier "week starts Tuesday" wording. Do not re-decide.)
 - Two services per open day:
   - Lunch: 10:00–14:30 (Tue–Fri) or 10:00–15:00 (Sat–Sun)
   - Dinner: 17:00–20:30 (all open days)
@@ -47,7 +56,8 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
   reports are **strictly per-branch and never combined** — an employee working at
   both branches appears in both branch reports independently. Do not build any
   merged/total-across-branches figure.
-- Pay period = the Tue–Sun week. Hours are counted after Sunday dinner service.
+- Pay period = the Mon–Sun week (see `weekStart` ruling above). Hours are counted
+  after Sunday dinner service, summed over all assignments dated within that week.
 - **Week finalize:** a week can be locked per branch after hours are counted.
   Locked weeks reject edits unless explicitly unlocked; lock/unlock is audited.
 - Replacing a staff member on a shift = simple reassignment (edit the row).
