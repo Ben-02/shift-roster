@@ -1,0 +1,26 @@
+# secrets — never commit
+.env
+.env.*
+
+# dependencies
+node_modules/
+
+# expo / build output
+.expo/
+dist/
+web-build/
+android/
+ios/
+
+# native/build artifacts
+*.apk
+*.aab
+*.jks
+*.p8
+*.p12
+*.key
+
+# logs & OS junk
+npm-debug.log*
+yarn-error.log*
+.DS_Store
