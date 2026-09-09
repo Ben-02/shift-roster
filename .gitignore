@@ -11,6 +11,9 @@ dist/
 web-build/
 android/
 ios/
+expo-env.d.ts
+.metro-health-check*
+*.tsbuildinfo
 
 # native/build artifacts
 *.apk
