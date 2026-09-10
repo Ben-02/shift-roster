@@ -7,8 +7,9 @@ import {
   sortEmployees,
   type Department,
   type Employee,
+  type EmployeeDraft,
 } from '@/domain';
-import { employeesRepo, type EmployeeInput } from '@/services/employeesRepo';
+import { employeesRepo } from '@/services/employeesRepo';
 
 interface UseEmployeesResult {
   /** Everyone, sorted by name. */
@@ -21,8 +22,8 @@ interface UseEmployeesResult {
   /** Load/refresh failures. Mutation failures are thrown to the caller. */
   error: string | null;
   refresh: () => Promise<void>;
-  addEmployee: (input: EmployeeInput) => Promise<Employee>;
-  updateEmployee: (id: string, input: EmployeeInput) => Promise<Employee>;
+  addEmployee: (input: EmployeeDraft) => Promise<Employee>;
+  updateEmployee: (id: string, input: EmployeeDraft) => Promise<Employee>;
   setEmployeeActive: (id: string, active: boolean) => Promise<Employee>;
 }
 
@@ -84,7 +85,7 @@ export function useEmployees(enabled = true): UseEmployeesResult {
   }, []);
 
   const addEmployee = useCallback(
-    async (input: EmployeeInput) => {
+    async (input: EmployeeDraft) => {
       const created = await employeesRepo.create({
         name: normalizeEmployeeName(input.name),
         department: input.department,
@@ -96,7 +97,7 @@ export function useEmployees(enabled = true): UseEmployeesResult {
   );
 
   const updateEmployee = useCallback(
-    async (id: string, input: EmployeeInput) => {
+    async (id: string, input: EmployeeDraft) => {
       const updated = await employeesRepo.update(id, {
         name: normalizeEmployeeName(input.name),
         department: input.department,

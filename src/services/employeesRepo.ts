@@ -1,4 +1,4 @@
-import type { Department, Employee } from '@/domain';
+import type { Department, Employee, EmployeeDraft } from '@/domain';
 
 import { supabase } from './supabase';
 
@@ -20,11 +20,6 @@ function toEmployee(row: EmployeeRow): Employee {
   };
 }
 
-export interface EmployeeInput {
-  name: string;
-  department: Department;
-}
-
 /**
  * Employees repository. Staff are deactivated, never deleted (CLAUDE.md) —
  * there is deliberately no remove() here, and RLS has no delete policy on the
@@ -44,7 +39,7 @@ export const employeesRepo = {
     return (data as EmployeeRow[]).map(toEmployee);
   },
 
-  async create(input: EmployeeInput): Promise<Employee> {
+  async create(input: EmployeeDraft): Promise<Employee> {
     const { data, error } = await supabase
       .from('employees')
       .insert({ name: input.name, department: input.department })
@@ -54,7 +49,7 @@ export const employeesRepo = {
     return toEmployee(data as EmployeeRow);
   },
 
-  async update(id: string, input: EmployeeInput): Promise<Employee> {
+  async update(id: string, input: EmployeeDraft): Promise<Employee> {
     const { data, error } = await supabase
       .from('employees')
       .update({ name: input.name, department: input.department })

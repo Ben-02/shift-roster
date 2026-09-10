@@ -39,3 +39,10 @@ export interface Assignment {
   endTime: ClockTime;
   notes?: string | null;
 }
+
+/**
+ * The editable fields of an employee — what the staff form collects and what
+ * repositories accept. Lives here so the View layer can type its props without
+ * importing anything from src/services.
+ */
+export type EmployeeDraft = Pick<Employee, 'name' | 'department'>;
