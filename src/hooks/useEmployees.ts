@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import {
+  activeEmployees,
+  groupByDepartment,
+  normalizeEmployeeName,
+  sortEmployees,
+  type Department,
+  type Employee,
+} from '@/domain';
+import { employeesRepo, type EmployeeInput } from '@/services/employeesRepo';
+
+interface UseEmployeesResult {
+  /** Everyone, sorted by name. */
+  employees: Employee[];
+  /** Active staff split FOH / BOH — the main list. */
+  activeByDepartment: Record<Department, Employee[]>;
+  /** Deactivated staff, kept visible so they can be brought back. */
+  inactive: Employee[];
+  loading: boolean;
+  /** Load/refresh failures. Mutation failures are thrown to the caller. */
+  error: string | null;
+  refresh: () => Promise<void>;
+  addEmployee: (input: EmployeeInput) => Promise<Employee>;
+  updateEmployee: (id: string, input: EmployeeInput) => Promise<Employee>;
+  setEmployeeActive: (id: string, active: boolean) => Promise<Employee>;
+}
+
+function message(e: unknown, fallback: string): string {
+  return e instanceof Error ? e.message : fallback;
+}
+
+/**
+ * Staff ViewModel. Owns the employee list and the write path for M2:
+ * add, edit, deactivate/reactivate. Mutations patch local state with the row
+ * the DB returns rather than refetching the whole list.
+ */
+export function useEmployees(enabled = true): UseEmployeesResult {
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(enabled);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      // Nothing is set before the await: a synchronous setState here would
+      // make this a cascading render when called from the mount effect.
+      const list = await employeesRepo.list();
+      setEmployees(sortEmployees(list));
+      setError(null);
+    } catch (e) {
+      setError(message(e, 'Failed to load staff'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Initial load. Written as a promise chain rather than `void load()` so the
+  // setState calls sit in callbacks, not synchronously in the effect body.
+  // `loading` starts as `enabled`, so a disabled hook is already settled.
+  useEffect(() => {
+    if (!enabled) return;
+    let mounted = true;
+    employeesRepo
+      .list()
+      .then((list) => {
+        if (mounted) setEmployees(sortEmployees(list));
+      })
+      .catch((e: unknown) => {
+        if (mounted) setError(message(e, 'Failed to load staff'));
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [enabled]);
+
+  /** Insert or replace one employee, keeping the list sorted. */
+  const upsertLocal = useCallback((employee: Employee) => {
+    setEmployees((prev) =>
+      sortEmployees([...prev.filter((e) => e.id !== employee.id), employee]),
+    );
+  }, []);
+
+  const addEmployee = useCallback(
+    async (input: EmployeeInput) => {
+      const created = await employeesRepo.create({
+        name: normalizeEmployeeName(input.name),
+        department: input.department,
+      });
+      upsertLocal(created);
+      return created;
+    },
+    [upsertLocal],
+  );
+
+  const updateEmployee = useCallback(
+    async (id: string, input: EmployeeInput) => {
+      const updated = await employeesRepo.update(id, {
+        name: normalizeEmployeeName(input.name),
+        department: input.department,
+      });
+      upsertLocal(updated);
+      return updated;
+    },
+    [upsertLocal],
+  );
+
+  const setEmployeeActive = useCallback(
+    async (id: string, active: boolean) => {
+      const updated = await employeesRepo.setActive(id, active);
+      upsertLocal(updated);
+      return updated;
+    },
+    [upsertLocal],
+  );
+
+  const activeByDepartment = useMemo(
+    () => groupByDepartment(activeEmployees(employees)),
+    [employees],
+  );
+  const inactive = useMemo(
+    () => employees.filter((e) => !e.active),
+    [employees],
+  );
+
+  return {
+    employees,
+    activeByDepartment,
+    inactive,
+    loading,
+    error,
+    refresh: load,
+    addEmployee,
+    updateEmployee,
+    setEmployeeActive,
+  };
+}
