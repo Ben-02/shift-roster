@@ -55,3 +55,13 @@ export function durationMinutes(start: ClockTime, end: ClockTime): number {
   }
   return endMin - startMin;
 }
+
+/**
+ * Move a time by whole 30-minute slots (negative moves earlier). Clamped to
+ * the day — the time editor steps with these, so it must never wrap past
+ * midnight into a nonsense shift.
+ */
+export function addSlots(time: ClockTime, slots: number): ClockTime {
+  const minutes = parseTime(time) + slots * SLOT_MINUTES;
+  return formatTime(Math.min(Math.max(minutes, 0), 23 * 60 + SLOT_MINUTES));
+}
