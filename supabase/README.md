@@ -28,6 +28,7 @@ supabase/migrations/0002_audit_and_touch.sql
 supabase/migrations/0003_week_lock_enforcement.sql
 supabase/migrations/0004_rls.sql
 supabase/migrations/0005_profile_on_signup.sql
+supabase/migrations/0006_close_day.sql
 supabase/seed.sql
 ```
 
@@ -58,3 +59,6 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
 - **0004** — RLS. Authenticated managers get full access, except: `employees`
   can't be deleted, and `audit_log` is append-only (no client writes).
 - **0005** — auto-creates a `profiles` row on new auth user.
+- **0006** — `close_day(branch, date)`: deletes that day's assignments and
+  writes the `day_overrides` row in one transaction, so closing a day that has
+  shifts can never half-apply. Returns the number of shifts removed.
