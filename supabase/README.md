@@ -1,0 +1,60 @@
+# Supabase setup
+
+The app ships only the **anon** key; **RLS is the security boundary**. The
+service-role key must never be committed or bundled into the client.
+
+## 1. Create the project
+
+1. Create a new project at https://supabase.com (free tier).
+2. Project Settings → API: copy the **Project URL** and the **anon public** key.
+3. In the repo root, copy `.env.example` to `.env` and fill both values:
+
+   ```
+   EXPO_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
+   ```
+
+   `.env` is gitignored. Never put the service-role key here — it would ship to
+   the client.
+
+## 2. Apply the schema
+
+Run the SQL in order. Either paste each file into the Supabase **SQL Editor**,
+or use the Supabase CLI (`supabase db push` / `psql`):
+
+```
+supabase/migrations/0001_schema.sql
+supabase/migrations/0002_audit_and_touch.sql
+supabase/migrations/0003_week_lock_enforcement.sql
+supabase/migrations/0004_rls.sql
+supabase/migrations/0005_profile_on_signup.sql
+supabase/seed.sql
+```
+
+## 3. Create the 4 manager accounts
+
+Authentication → Users → **Add user** (or Invite). Create up to 4 accounts
+(owner + 3 managers) with email/password. Optionally set a `display_name` in
+user metadata; otherwise the email is used as the display name.
+
+The `on_auth_user_created` trigger (migration 0005) creates each user's
+`profiles` row automatically. If you added users *before* running 0005, use the
+backfill query documented in `seed.sql`.
+
+Disable public sign-ups (Authentication → Providers → Email → turn off
+"Enable sign-ups") so only these invited accounts exist.
+
+## What the migrations do
+
+- **0001** — tables from BUILD_PLAN §1. `week_locks.week_start` is the **Monday**
+  that starts the Mon–Sun pay week (check constraint enforces `isodow = 1`).
+  `updated_by`/`updated_at` added to `employees` and `day_overrides` per the
+  CLAUDE.md convention.
+- **0002** — stamps `updated_at`/`updated_by` on write; writes the append-only
+  `audit_log` for every mutation of assignments, employees, day_overrides and
+  week_locks.
+- **0003** — server-side week-lock enforcement: rejects any assignment
+  insert/update/delete inside a locked (branch, week).
+- **0004** — RLS. Authenticated managers get full access, except: `employees`
+  can't be deleted, and `audit_log` is append-only (no client writes).
+- **0005** — auto-creates a `profiles` row on new auth user.
