@@ -1,4 +1,4 @@
-import { Redirect } from 'expo-router';
+import { Link, Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -68,6 +68,12 @@ export default function Home() {
         )}
       </View>
 
+      <Link href="/staff" asChild>
+        <TouchableOpacity style={styles.navButton} accessibilityRole="button">
+          <Text style={styles.navButtonText}>Staff</Text>
+        </TouchableOpacity>
+      </Link>
+
       <TouchableOpacity
         style={styles.signOut}
         onPress={onSignOut}
@@ -105,6 +111,14 @@ const styles = StyleSheet.create({
   branch: { fontSize: 15, color: '#333' },
   muted: { fontSize: 14, color: '#999' },
   error: { fontSize: 14, color: '#C0261C' },
+  navButton: {
+    height: 52,
+    borderRadius: 10,
+    backgroundColor: '#208AEF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   signOut: {
     height: 52,
     borderRadius: 10,
