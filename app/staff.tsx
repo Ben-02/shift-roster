@@ -75,7 +75,7 @@ export default function Staff() {
             // Deep-linking straight to /staff on the web build leaves no
             // history entry to pop.
             if (router.canGoBack()) router.back();
-            else router.replace('/home');
+            else router.replace('/roster');
           }}
           accessibilityRole="button"
           accessibilityLabel="Back"
