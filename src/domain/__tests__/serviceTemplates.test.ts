@@ -34,7 +34,9 @@ describe('serviceTemplate', () => {
     }); // Sun
   });
 
-  it('an opened Monday follows the weekday lunch pattern', () => {
+  it('an opened Monday gets an adjustable weekday-time prefill (14:30)', () => {
+    // Monday's real lunch end is uncertain (14:30 vs 15:00); the template just
+    // provides a starting prefill the manager edits. See serviceTemplates.ts.
     expect(serviceTemplate('lunch', '2026-09-07')).toEqual({
       start: '10:00',
       end: '14:30',

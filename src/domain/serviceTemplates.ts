@@ -9,9 +9,11 @@ import { isWeekend } from './week';
  *   lunch   Sat–Sun  10:00–15:00   (weekend)
  *   dinner  all      17:00–20:30
  *
- * Monday is closed by default but may be explicitly opened; when it is, it
- * follows the weekday pattern (10:00–14:30 lunch), matching the Mon–Fri
- * weekday / Sat–Sun weekend split.
+ * Monday is closed by default and rarely opened. When it IS opened, its lunch
+ * end time is genuinely uncertain (could be 14:30 or 15:00), so the template
+ * only supplies a starting prefill — the weekday 10:00–14:30 — which the manager
+ * then adjusts in the editor. As with every assignment, the edited times are
+ * authoritative (CLAUDE.md), so nothing here locks Monday to one or the other.
  */
 export interface ServiceTemplate {
   start: ClockTime;
