@@ -113,7 +113,7 @@ export default function Roster() {
           </View>
           <Link href="/settings" asChild>
             <TouchableOpacity
-              style={[styles.navButton, styles.navButtonRight]}
+              style={navButtonRight}
               accessibilityRole="button"
               accessibilityLabel="Settings"
             >
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   navButton: { minWidth: 62, paddingVertical: 10 },
-  navButtonRight: { alignItems: 'flex-end' },
+  navButtonAlignRight: { alignItems: 'flex-end' },
   navText: { fontSize: 15, fontWeight: '600', color: '#208AEF' },
   switcher: { flex: 1 },
   toolbar: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
@@ -299,3 +299,13 @@ const styles = StyleSheet.create({
     color: '#666',
   },
 });
+
+/**
+ * A direct child of <Link asChild> must receive a SINGLE style object: expo-router
+ * clones it through a Slot, and on web that slot rejects an array of styles.
+ * Flattened once at module scope rather than per render.
+ */
+const navButtonRight = StyleSheet.flatten([
+  styles.navButton,
+  styles.navButtonAlignRight,
+]);
