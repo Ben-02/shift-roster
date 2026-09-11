@@ -190,24 +190,42 @@ export default function Roster() {
               <ActivityIndicator color="#208AEF" style={styles.spinner} />
             )}
 
-            {roster.days.map((day) => (
-              <DayCard
-                key={day.date}
-                day={day}
-                isToday={day.date === roster.today}
-                readOnly={roster.locked}
-                busy={roster.busy}
-                onOpenDay={() => void roster.openDay(day.date)}
-                onCloseDay={() => void roster.closeDay(day.date)}
-                onAdd={(service, department) =>
-                  setSheet({ mode: 'add', date: day.date, service, department })
-                }
-                onPressChip={(chip) =>
-                  setSheet({ mode: 'edit', assignmentId: chip.assignment.id })
-                }
-                onLayoutY={(y) => onDayLayout(day.date, y)}
-              />
-            ))}
+            {/*
+              Never draw a grid we cannot act on. With no branch every chip is
+              inert — the assignment sheet has no branch to write to — yet a
+              week of empty day cards looks perfectly normal, so a tap just
+              does nothing. Show the reason instead.
+            */}
+            {!roster.branchId && !roster.loading && !roster.error && (
+              <Text style={styles.error}>
+                No branch available — the roster cannot load.
+              </Text>
+            )}
+
+            {roster.branchId &&
+              roster.days.map((day) => (
+                <DayCard
+                  key={day.date}
+                  day={day}
+                  isToday={day.date === roster.today}
+                  readOnly={roster.locked}
+                  busy={roster.busy}
+                  onOpenDay={() => void roster.openDay(day.date)}
+                  onCloseDay={() => void roster.closeDay(day.date)}
+                  onAdd={(service, department) =>
+                    setSheet({
+                      mode: 'add',
+                      date: day.date,
+                      service,
+                      department,
+                    })
+                  }
+                  onPressChip={(chip) =>
+                    setSheet({ mode: 'edit', assignmentId: chip.assignment.id })
+                  }
+                  onLayoutY={(y) => onDayLayout(day.date, y)}
+                />
+              ))}
           </>
         )}
       </ScrollView>

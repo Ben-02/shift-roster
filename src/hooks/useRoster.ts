@@ -100,8 +100,15 @@ export interface UseRosterResult {
 }
 
 export function useRoster(enabled = true): UseRosterResult {
-  const { branches } = useBranches(enabled);
-  const { employees } = useEmployees(enabled);
+  // The branch and staff lists are not optional context: without a branch there
+  // is nothing to draw and every control is inert, so their loading and failure
+  // states have to reach the screen rather than being dropped here.
+  const {
+    branches,
+    loading: branchesLoading,
+    error: branchesError,
+  } = useBranches(enabled);
+  const { employees, error: employeesError } = useEmployees(enabled);
 
   const [today] = useState(todayISO);
   const [weekStartMonday, setWeekStartMonday] = useState(() =>
@@ -120,8 +127,23 @@ export function useRoster(enabled = true): UseRosterResult {
   // current one derives `loading` without setting state in an effect body.
   const weekKey = `${branchId ?? ''}|${weekStartMonday}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const loading = enabled && branchId !== null && loadedKey !== weekKey;
-  const [error, setError] = useState<string | null>(null);
+  const [weekError, setWeekError] = useState<string | null>(null);
+
+  const loading =
+    enabled && (branchesLoading || (branchId !== null && loadedKey !== weekKey));
+
+  /**
+   * Branch problems come first: they are why there is no roster at all. A
+   * successful but empty branch list is a failure too — the app cannot work
+   * without one, and silently drawing an empty week would hide the cause.
+   */
+  const error =
+    branchesError ??
+    (enabled && !branchesLoading && branches.length === 0
+      ? 'No branches found. Check that the branches table is seeded and readable.'
+      : null) ??
+    weekError ??
+    employeesError;
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -164,10 +186,10 @@ export function useRoster(enabled = true): UseRosterResult {
         setAssignments(a);
         setOverrides(o);
         setLock(l);
-        setError(null);
+        setWeekError(null);
       })
       .catch((e: unknown) => {
-        if (mounted) setError(message(e, 'Failed to load the roster'));
+        if (mounted) setWeekError(message(e, 'Failed to load the roster'));
       })
       .finally(() => {
         // Marked loaded either way: on failure the error replaces the spinner.
@@ -185,9 +207,9 @@ export function useRoster(enabled = true): UseRosterResult {
       setAssignments(a);
       setOverrides(o);
       setLock(l);
-      setError(null);
+      setWeekError(null);
     } catch (e) {
-      setError(message(e, 'Failed to load the roster'));
+      setWeekError(message(e, 'Failed to load the roster'));
     }
   }, [enabled, branchId, weekStartMonday, fetchWeek]);
 
