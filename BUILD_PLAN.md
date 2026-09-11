@@ -101,9 +101,12 @@ Never sum across branches.
 RLS: enable on every table; policy = any authenticated user has full
 select/insert/update/delete. Deletes on `assignments` allowed (removing someone
 from a shift); deletes on `employees` NOT allowed (deactivate instead).
-Enforce week-lock server-side: reject writes to assignments whose
-(branch, week) has an active lock (via trigger or RLS policy), so the lock
-can't be bypassed by a buggy client.
+Enforce week-lock server-side: reject writes to `assignments` AND to
+`day_overrides` whose (branch, week) has an active lock (via trigger or RLS
+policy), so the lock can't be bypassed by a buggy client. Day state decides
+which shifts may exist, so a lock that covered only assignments would not be
+a real boundary. `week_locks` itself stays writable — that is how a week is
+unlocked.
 
 ## 2. Screen map
 

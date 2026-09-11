@@ -29,6 +29,8 @@ supabase/migrations/0003_week_lock_enforcement.sql
 supabase/migrations/0004_rls.sql
 supabase/migrations/0005_profile_on_signup.sql
 supabase/migrations/0006_close_day.sql
+supabase/migrations/0007_day_lock_enforcement.sql
+supabase/migrations/0008_audit_payload_fix.sql
 supabase/seed.sql
 ```
 
@@ -62,3 +64,11 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
 - **0006** — `close_day(branch, date)`: deletes that day's assignments and
   writes the `day_overrides` row in one transaction, so closing a day that has
   shifts can never half-apply. Returns the number of shifts removed.
+- **0007** — makes the week lock real. `reject_locked_week_writes()` compared
+  `TG_OP` against lower-case literals, but PL/pgSQL sets it upper case, so the
+  0003 trigger never rejected anything: every write into a finalized week has
+  been accepted since M1. Fixes the comparison and also attaches the trigger to
+  `day_overrides`, so a day inside a locked week can't be opened or closed.
+- **0008** — same casing bug in `write_audit_log()`: `old_data` and `new_data`
+  were always null, so the audit trail recorded that a row changed but never
+  what it was. Fixed going forward; existing rows can't be repaired.
