@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -108,7 +109,11 @@ export function useRoster(enabled = true): UseRosterResult {
     loading: branchesLoading,
     error: branchesError,
   } = useBranches(enabled);
-  const { employees, error: employeesError } = useEmployees(enabled);
+  const {
+    employees,
+    error: employeesError,
+    refresh: refreshEmployees,
+  } = useEmployees(enabled);
 
   const [today] = useState(todayISO);
   const [weekStartMonday, setWeekStartMonday] = useState(() =>
@@ -200,7 +205,7 @@ export function useRoster(enabled = true): UseRosterResult {
     };
   }, [enabled, branchId, weekStartMonday, fetchWeek]);
 
-  const refresh = useCallback(async () => {
+  const refreshWeek = useCallback(async () => {
     if (!enabled || !branchId) return;
     try {
       const [a, o, l] = await fetchWeek(branchId, weekStartMonday);
@@ -212,6 +217,35 @@ export function useRoster(enabled = true): UseRosterResult {
       setWeekError(message(e, 'Failed to load the roster'));
     }
   }, [enabled, branchId, weekStartMonday, fetchWeek]);
+
+  /**
+   * Refetch everything the screen shows, staff included. The Staff screen keeps
+   * its OWN copy of the employee list and this screen stays mounted behind it,
+   * so someone added over there would never reach the assignment picker if the
+   * week were refreshed on its own.
+   */
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    await Promise.all([refreshEmployees(), refreshWeek()]);
+  }, [enabled, refreshEmployees, refreshWeek]);
+
+  // Refetch on returning to the roster — most often from adding staff. The
+  // mount load has already run on the first focus, so only later ones refetch.
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+  const hasFocused = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasFocused.current) {
+        hasFocused.current = true;
+        return;
+      }
+      void refreshRef.current();
+    }, []),
+  );
 
   /** Guard every mutation: a finalised week is read-only (server enforces too). */
   const blockedByLock = useCallback(() => {
