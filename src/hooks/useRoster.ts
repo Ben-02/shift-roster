@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   addWeeks,
+  applyAssignmentChange,
+  applyDayOverrideChange,
+  applyWeekLockChange,
   buildWeekGrid,
   copyWeekPlan,
   isTempId,
@@ -25,6 +28,10 @@ import {
 } from '@/domain';
 import { assignmentsRepo } from '@/services/assignmentsRepo';
 import { dayOverridesRepo } from '@/services/dayOverridesRepo';
+import {
+  subscribeRosterChanges,
+  type SyncStatus,
+} from '@/services/rosterRealtime';
 import { weekLocksRepo } from '@/services/weekLocksRepo';
 
 import { useBranches } from './useBranches';
@@ -36,7 +43,15 @@ import { useEmployees } from './useEmployees';
  *
  * Writes are optimistic: a new chip appears immediately under a temporary id
  * and is swapped for the row the server returns, or rolled back on failure.
- * M4 will subscribe to Realtime here; nothing above this layer should change.
+ *
+ * Live sync: one Realtime subscription streams every change to assignments,
+ * day_overrides and week_locks, and each is folded into local state by the
+ * domain's apply* functions (last write wins per row). Week fetches are
+ * serialised, and a change that lands while a fetch is in flight triggers one
+ * more fetch afterwards — the fetch's snapshot may predate it, and the snapshot
+ * replaces state when it arrives. Every (re)join refetches too, since nothing
+ * committed while the channel was down was streamed. Focus and pull-to-refresh
+ * remain as the manual fallback.
  */
 
 const LOCKED_MESSAGE =
@@ -78,6 +93,8 @@ export interface UseRosterResult {
   /** The week's rows across both branches, for the assign sheet's annotations. */
   assignments: Assignment[];
   locked: boolean;
+  /** Whether other managers' edits are streaming in. */
+  syncStatus: SyncStatus;
 
   loading: boolean;
   error: string | null;
@@ -178,45 +195,66 @@ export function useRoster(enabled = true): UseRosterResult {
     [],
   );
 
+  // The (branch, week) the screen wants right now, or null once unmounted. A
+  // fetch applies its result only if this still matches the key it was started
+  // for, so a slow response for a week the manager has already left is dropped.
+  const wantedKey = useRef<string | null>(null);
+  // Fetches run one at a time so "an event arrived during this fetch" has a
+  // single, unambiguous meaning.
+  const fetchQueue = useRef<Promise<void>>(Promise.resolve());
+  const fetchInFlight = useRef(false);
+  const missedDuringFetch = useRef(false);
+
+  const loadWeek = useCallback(
+    (branch: string, monday: ISODate): Promise<void> => {
+      const key = `${branch}|${monday}`;
+      const run = async (): Promise<void> => {
+        if (wantedKey.current !== key) return;
+        missedDuringFetch.current = false;
+        fetchInFlight.current = true;
+        try {
+          const [a, o, l] = await fetchWeek(branch, monday);
+          if (wantedKey.current !== key) return;
+          setAssignments(a);
+          setOverrides(o);
+          setLock(l);
+          setWeekError(null);
+        } catch (e) {
+          if (wantedKey.current !== key) return;
+          setWeekError(message(e, 'Failed to load the roster'));
+          return;
+        } finally {
+          fetchInFlight.current = false;
+          // Marked loaded either way: on failure the error replaces the spinner.
+          if (wantedKey.current === key) setLoadedKey(key);
+        }
+        // A change streamed in while the query ran may postdate its snapshot,
+        // which has just replaced state. Go again; the next pass is complete.
+        if (missedDuringFetch.current) return run();
+      };
+      const queued = fetchQueue.current.then(run);
+      fetchQueue.current = queued;
+      return queued;
+    },
+    [fetchWeek],
+  );
+
   // Load whenever the branch or week changes. Rows from the previous week are
   // simply outside the new week's dates, so the grid draws empty while this
   // runs rather than flashing the wrong week's shifts.
   useEffect(() => {
     if (!enabled || !branchId) return;
-    let mounted = true;
-    const key = `${branchId}|${weekStartMonday}`;
-    fetchWeek(branchId, weekStartMonday)
-      .then(([a, o, l]) => {
-        if (!mounted) return;
-        setAssignments(a);
-        setOverrides(o);
-        setLock(l);
-        setWeekError(null);
-      })
-      .catch((e: unknown) => {
-        if (mounted) setWeekError(message(e, 'Failed to load the roster'));
-      })
-      .finally(() => {
-        // Marked loaded either way: on failure the error replaces the spinner.
-        if (mounted) setLoadedKey(key);
-      });
+    wantedKey.current = `${branchId}|${weekStartMonday}`;
+    void loadWeek(branchId, weekStartMonday);
     return () => {
-      mounted = false;
+      wantedKey.current = null;
     };
-  }, [enabled, branchId, weekStartMonday, fetchWeek]);
+  }, [enabled, branchId, weekStartMonday, loadWeek]);
 
   const refreshWeek = useCallback(async () => {
     if (!enabled || !branchId) return;
-    try {
-      const [a, o, l] = await fetchWeek(branchId, weekStartMonday);
-      setAssignments(a);
-      setOverrides(o);
-      setLock(l);
-      setWeekError(null);
-    } catch (e) {
-      setWeekError(message(e, 'Failed to load the roster'));
-    }
-  }, [enabled, branchId, weekStartMonday, fetchWeek]);
+    await loadWeek(branchId, weekStartMonday);
+  }, [enabled, branchId, weekStartMonday, loadWeek]);
 
   /**
    * Refetch everything the screen shows, staff included. The Staff screen keeps
@@ -247,6 +285,61 @@ export function useRoster(enabled = true): UseRosterResult {
     }, []),
   );
 
+  // ---- Live sync -----------------------------------------------------------
+
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('connecting');
+
+  // The subscription outlives any one branch or week, so its handlers read the
+  // current scope from a ref rather than closing over it.
+  const scopeRef = useRef({ branchId: branchId ?? '', weekStartMonday });
+  useEffect(() => {
+    scopeRef.current = { branchId: branchId ?? '', weekStartMonday };
+  }, [branchId, weekStartMonday]);
+
+  const refreshWeekRef = useRef(refreshWeek);
+  useEffect(() => {
+    refreshWeekRef.current = refreshWeek;
+  }, [refreshWeek]);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    /** Fold a change in now, and note it if a fetch could still overwrite it. */
+    const noteChange = () => {
+      if (fetchInFlight.current) missedDuringFetch.current = true;
+    };
+    /** Fetch again — folded into the running fetch's follow-up if there is one. */
+    const requestRefetch = () => {
+      if (fetchInFlight.current) missedDuringFetch.current = true;
+      else void refreshWeekRef.current();
+    };
+
+    return subscribeRosterChanges({
+      onAssignment: (change) => {
+        noteChange();
+        setAssignments((prev) =>
+          applyAssignmentChange(prev, change, scopeRef.current.weekStartMonday),
+        );
+      },
+      onDayOverride: (change) => {
+        noteChange();
+        setOverrides((prev) =>
+          applyDayOverrideChange(prev, change, scopeRef.current),
+        );
+      },
+      onWeekLock: (change) => {
+        noteChange();
+        setLock((prev) => applyWeekLockChange(prev, change, scopeRef.current));
+      },
+      onStatus: (status) => {
+        setSyncStatus(status);
+        // Nothing committed while the channel was down was streamed, and the
+        // first join may postdate the mount fetch's snapshot. Catch up.
+        if (status === 'live') requestRefetch();
+      },
+    });
+  }, [enabled]);
+
   /** Guard every mutation: a finalised week is read-only (server enforces too). */
   const blockedByLock = useCallback(() => {
     if (!locked) return false;
@@ -254,10 +347,16 @@ export function useRoster(enabled = true): UseRosterResult {
     return true;
   }, [locked]);
 
+  /**
+   * Swap optimistic rows for the ones the server wrote. The stream may have
+   * delivered those same rows already (and retired the temp chips with them),
+   * so incoming ids are dropped from `prev` first — never appended twice.
+   */
   const replaceRows = useCallback(
     (tempIds: string[], rows: Assignment[]) => {
+      const ids = rows.map((r) => r.id);
       setAssignments((prev) => [
-        ...prev.filter((a) => !tempIds.includes(a.id)),
+        ...prev.filter((a) => !tempIds.includes(a.id) && !ids.includes(a.id)),
         ...rows,
       ]);
     },
@@ -340,7 +439,9 @@ export function useRoster(enabled = true): UseRosterResult {
       try {
         await assignmentsRepo.remove(assignmentId);
       } catch (e) {
-        setAssignments((prev) => [...prev, removed]);
+        setAssignments((prev) =>
+          prev.some((a) => a.id === removed.id) ? prev : [...prev, removed],
+        );
         setActionError(message(e, 'Could not remove that shift.'));
       } finally {
         setBusy(false);
@@ -443,7 +544,7 @@ export function useRoster(enabled = true): UseRosterResult {
       setBusy(true);
       try {
         const rows = await assignmentsRepo.createMany(plan.rows);
-        setAssignments((prev) => [...prev, ...rows]);
+        replaceRows([], rows);
         return rows.length;
       } catch (e) {
         setActionError(message(e, 'Could not copy last week.'));
@@ -452,7 +553,7 @@ export function useRoster(enabled = true): UseRosterResult {
         setBusy(false);
       }
     },
-    [branchId, blockedByLock],
+    [branchId, blockedByLock, replaceRows],
   );
 
   const branchNames = useMemo(
@@ -491,6 +592,7 @@ export function useRoster(enabled = true): UseRosterResult {
     employees,
     assignments,
     locked,
+    syncStatus,
 
     loading,
     error,
