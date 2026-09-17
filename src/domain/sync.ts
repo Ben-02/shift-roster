@@ -1,3 +1,4 @@
+import { isTempId } from './rosterGrid';
 import type { Assignment, DayOverride, ISODate, WeekLock } from './types';
 import { isInWeek } from './week';
 
@@ -33,23 +34,43 @@ export interface WeekScope {
   weekStartMonday: ISODate;
 }
 
+/** Same shift (the unique key on assignments), regardless of row id. */
+function sameShift(a: Assignment, b: Assignment): boolean {
+  return (
+    a.branchId === b.branchId &&
+    a.employeeId === b.employeeId &&
+    a.date === b.date &&
+    a.service === b.service
+  );
+}
+
 /**
  * Assignments are held for BOTH branches across one week (the other branch's
  * rows feed the cross-branch clash warning), so only the week is checked.
+ *
+ * A manager's own insert can be streamed back before its REST response
+ * arrives, while the screen still shows the optimistic (temp-id) chip for
+ * that shift. The real row supersedes such a twin, so the chip is never
+ * doubled; the response's reconcile then finds nothing left to replace.
  */
 export function applyAssignmentChange(
   rows: Assignment[],
   change: AssignmentChange,
   weekStartMonday: ISODate,
 ): Assignment[] {
-  const id = change.kind === 'upsert' ? change.row.id : change.key.id;
-  const index = rows.findIndex((a) => a.id === id);
-  const keep =
-    change.kind === 'upsert' && isInWeek(change.row.date, weekStartMonday);
+  if (change.kind === 'delete') {
+    const { id } = change.key;
+    return rows.some((a) => a.id === id) ? rows.filter((a) => a.id !== id) : rows;
+  }
 
-  if (!keep) return index === -1 ? rows : rows.filter((a) => a.id !== id);
-  if (index === -1) return [...rows, change.row];
-  return rows.map((a, i) => (i === index ? change.row : a));
+  const { row } = change;
+  const index = rows.findIndex((a) => a.id === row.id);
+  if (!isInWeek(row.date, weekStartMonday)) {
+    return index === -1 ? rows : rows.filter((a) => a.id !== row.id);
+  }
+  const rest = rows.filter((a) => !(isTempId(a.id) && sameShift(a, row)));
+  if (index === -1) return [...rest, row];
+  return rest.map((a) => (a.id === row.id ? row : a));
 }
 
 /** Day overrides are held for one branch and one week. */

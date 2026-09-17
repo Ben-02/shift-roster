@@ -74,6 +74,22 @@ describe('applyAssignmentChange', () => {
     ).toEqual([a2]);
   });
 
+  it('supersedes a pending (temp-id) chip for the same shift', () => {
+    const pending = mk({ id: 'temp:1', employeeId: 'e-mei', date: SUN });
+    const real = mk({ id: 'a3', employeeId: 'e-mei', date: SUN });
+    expect(
+      applyAssignmentChange([a1, pending], { kind: 'upsert', row: real }, MONDAY),
+    ).toEqual([a1, real]);
+  });
+
+  it('leaves a pending chip for a different shift alone', () => {
+    const pending = mk({ id: 'temp:1', employeeId: 'e-mei', service: 'dinner' });
+    const real = mk({ id: 'a3', employeeId: 'e-mei', service: 'lunch' });
+    expect(
+      applyAssignmentChange([pending], { kind: 'upsert', row: real }, MONDAY),
+    ).toEqual([pending, real]);
+  });
+
   it('removes a row on delete, by id only', () => {
     expect(
       applyAssignmentChange([a1, a2], { kind: 'delete', key: { id: 'a1' } }, MONDAY),
