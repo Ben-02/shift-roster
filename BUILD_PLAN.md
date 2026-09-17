@@ -101,25 +101,36 @@ Never sum across branches.
 RLS: enable on every table; policy = any authenticated user has full
 select/insert/update/delete. Deletes on `assignments` allowed (removing someone
 from a shift); deletes on `employees` NOT allowed (deactivate instead).
-Enforce week-lock server-side: reject writes to assignments whose
-(branch, week) has an active lock (via trigger or RLS policy), so the lock
-can't be bypassed by a buggy client.
+Enforce week-lock server-side: reject writes to `assignments` AND to
+`day_overrides` whose (branch, week) has an active lock (via trigger or RLS
+policy), so the lock can't be bypassed by a buggy client. Day state decides
+which shifts may exist, so a lock that covered only assignments would not be
+a real boundary. `week_locks` itself stays writable — that is how a week is
+unlocked.
 
 ## 2. Screen map
 
 1. **Login** — email/password.
-2. **Roster (home)** — branch switcher (Riverside/Hillside) · week navigator
-   (Tue–Sun, defaults to current week) · per day: open/closed state with toggle
-   · per open day: Lunch and Dinner sections, each split FOH/BOH · each
-   assignment chip shows name + times · understaffed badge (<2 people on a
-   service) · "Copy last week" button (copies all assignments for this branch
-   from previous week into current, skipping days marked closed; confirm before
-   overwriting a non-empty week) · lock indicator if week finalized.
-3. **Assignment editor** (modal/sheet from tapping an empty slot or a chip) —
-   employee tap-list (active only, default-department first) · department
-   toggle · start/end time pickers snapped to 30 min, prefilled from template ·
-   "Whole day" action (creates lunch + dinner rows in one go) · "Replace"
-   (swap employee, keep times) · remove.
+2. **Roster** — the landing screen after login. Branch switcher (Riverside/Hillside)
+   · week navigator (Mon–Sun, defaults to current week) · per day: open/closed
+   state with toggle (closing a day that has shifts confirms inline, then
+   removes them — see CLAUDE.md) · per open day: Lunch and Dinner sections,
+   each split FOH/BOH · each assignment chip shows the employee name, with
+   times shown **only when they deviate** from that service's template ·
+   understaffed badge (<2 people on a service) · "Copy last week" button — a
+   **MERGE, never a replace**: inserts the previous week's assignments for this
+   branch onto the same weekdays, skipping days closed in the target week,
+   duplicates, and deactivated staff, and never deleting or overwriting an
+   existing row; a summary sheet shows what will be added and what was skipped
+   before committing · lock indicator if week finalized.
+3. **Assignment sheet** (modal/sheet, two modes). *Add* — from an empty `+`
+   slot: an "Add to" segment (Lunch / Dinner / Whole day) above an employee
+   tap-list (active only, tapped department first); tapping a name assigns
+   immediately with template times and the employee's default department, and
+   the sheet stays open so a service fills at one tap per person ("Whole day"
+   creates the lunch + dinner rows together). *Edit* — from a chip: start/end
+   steppers snapped to 30 min · department toggle · "Replace" (swap employee,
+   keep times) · "Add dinner too" · remove.
 4. **Hours report** — branch picker + week picker · table: employee → total
    hours (sum of that branch's assignments only) · per-assignment breakdown on
    tap · "Finalize week" button (locks; unlock behind a confirm dialog) ·

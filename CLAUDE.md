@@ -65,6 +65,21 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
 - Employees are **deactivated, never deleted** (hidden from pickers, history kept).
 - Roster building usually happens Sunday night for the next week. A
   **"copy last week"** action per branch is a first-class feature.
+- **Closing a day that has assignments is never blocked.** Closing shows an
+  inline confirm ("Closing will remove N rostered shifts."); on confirm the app
+  deletes those assignment rows and writes the `day_overrides` row in one
+  atomic server-side action, audited like any other mutation. Sudden closures
+  are the real use case and must be fast. Reopening a closed day is a single
+  tap with no confirm — it destroys nothing. (Ruling: 2026-09-10.)
+- **"Copy last week" is a MERGE, never a replace.** It only ever *inserts* into
+  the target week; it never deletes or overwrites an existing assignment. Rows
+  land on the same weekday of the target week, skipping (a) days closed in the
+  **target** week, (b) rows that would duplicate an existing assignment (same
+  employee + date + service), and (c) staff deactivated since. It copies
+  **assignments only** — never the source week's open/closed overrides; the
+  target week's own day state always governs. A summary sheet states exactly
+  what will be added, and what is skipped and why, before anything is written.
+  (Ruling: 2026-09-10.)
 
 ## Architecture (locked)
 
@@ -109,6 +124,13 @@ MVVM-style layered architecture. Respect the layer boundaries strictly:
   (5–10 staff per branch — no search needed), no free-text where a picker works.
 - Hours report lives **in-app** (per branch, per week, per employee). No email /
   export pipeline required for v1.
+- **Assignment chips show the employee name; times appear on a chip only when
+  they deviate from that service's template.** The service header carries the
+  standard times, so a bare name reads as "standard shift" and any time text on
+  a chip is a real signal. (Ruling: 2026-09-10.)
+- **The roster is the landing screen** (`/roster`) — there is no separate home
+  screen. Account and sign-out live in `/settings`; Staff is reached from the
+  roster header. (Ruling: 2026-09-10.)
 
 ## Workflow
 

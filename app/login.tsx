@@ -23,7 +23,7 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
 
   if (session) {
-    return <Redirect href="/home" />;
+    return <Redirect href="/roster" />;
   }
 
   const canSubmit =

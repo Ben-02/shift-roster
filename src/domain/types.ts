@@ -46,3 +46,29 @@ export interface Assignment {
  * importing anything from src/services.
  */
 export type EmployeeDraft = Pick<Employee, 'name' | 'department'>;
+
+/** A day_overrides row: an explicit open/closed decision for one branch+date. */
+export interface DayOverride {
+  branchId: string;
+  date: ISODate;
+  /** Overrides the default rule (Monday closed, Tue–Sun open). */
+  isOpen: boolean;
+}
+
+/** A week_locks row. `weekStart` is always the Monday of the pay week. */
+export interface WeekLock {
+  branchId: string;
+  weekStart: ISODate;
+  locked: boolean;
+}
+
+/**
+ * An assignment that hasn't been written yet — everything except the id the
+ * database assigns. What the repositories accept on insert.
+ */
+export type AssignmentDraft = Omit<Assignment, 'id'>;
+
+/** The fields the assignment editor can change on an existing row. */
+export type AssignmentPatch = Partial<
+  Pick<Assignment, 'employeeId' | 'department' | 'startTime' | 'endTime'>
+>;
