@@ -31,6 +31,7 @@ supabase/migrations/0005_profile_on_signup.sql
 supabase/migrations/0006_close_day.sql
 supabase/migrations/0007_day_lock_enforcement.sql
 supabase/migrations/0008_audit_payload_fix.sql
+supabase/migrations/0009_realtime_publication.sql
 supabase/seed.sql
 ```
 
@@ -72,3 +73,7 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
 - **0008** — same casing bug in `write_audit_log()`: `old_data` and `new_data`
   were always null, so the audit trail recorded that a row changed but never
   what it was. Fixed going forward; existing rows can't be repaired.
+- **0009** — live sync. Adds `assignments`, `day_overrides` and `week_locks`
+  to the `supabase_realtime` publication so Realtime streams their changes to
+  every signed-in manager. Replica identity stays at the default (delete events
+  carry the primary key, which is all the client uses). Idempotent.
