@@ -3,13 +3,22 @@ import { weekStart } from '@/domain';
 
 import { supabase } from './supabase';
 
-interface WeekLockRow {
+/** A week_locks row as Postgres returns it (REST and Realtime alike). */
+export interface WeekLockRow {
   branch_id: string;
   week_start: ISODate;
   locked: boolean;
 }
 
 const COLUMNS = 'branch_id, week_start, locked';
+
+export function toWeekLock(row: WeekLockRow): WeekLock {
+  return {
+    branchId: row.branch_id,
+    weekStart: row.week_start,
+    locked: row.locked,
+  };
+}
 
 /**
  * Week locks. M3 only READS them — the roster goes read-only for a finalized
@@ -30,11 +39,6 @@ export const weekLocksRepo = {
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
-    const row = data as WeekLockRow;
-    return {
-      branchId: row.branch_id,
-      weekStart: row.week_start,
-      locked: row.locked,
-    };
+    return toWeekLock(data as WeekLockRow);
   },
 };

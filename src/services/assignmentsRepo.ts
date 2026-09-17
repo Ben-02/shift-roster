@@ -11,7 +11,8 @@ import { addDays, weekStart } from '@/domain';
 
 import { supabase } from './supabase';
 
-interface AssignmentRow {
+/** An assignments row as Postgres returns it (REST and Realtime alike). */
+export interface AssignmentRow {
   id: string;
   branch_id: string;
   employee_id: string;
@@ -32,7 +33,7 @@ function toClockTime(value: string): ClockTime {
   return value.slice(0, 5);
 }
 
-function toAssignment(row: AssignmentRow): Assignment {
+export function toAssignment(row: AssignmentRow): Assignment {
   return {
     id: row.id,
     branchId: row.branch_id,
