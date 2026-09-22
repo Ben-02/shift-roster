@@ -10,4 +10,5 @@ export * from './employees';
 export * from './format';
 export * from './rosterGrid';
 export * from './copyWeek';
+export * from './hoursReport';
 export * from './sync';
