@@ -3,7 +3,8 @@ import { addDays, weekStart } from '@/domain';
 
 import { supabase } from './supabase';
 
-interface DayOverrideRow {
+/** A day_overrides row as Postgres returns it (REST and Realtime alike). */
+export interface DayOverrideRow {
   branch_id: string;
   date: ISODate;
   is_open: boolean;
@@ -11,7 +12,7 @@ interface DayOverrideRow {
 
 const COLUMNS = 'branch_id, date, is_open';
 
-function toDayOverride(row: DayOverrideRow): DayOverride {
+export function toDayOverride(row: DayOverrideRow): DayOverride {
   return { branchId: row.branch_id, date: row.date, isOpen: row.is_open };
 }
 

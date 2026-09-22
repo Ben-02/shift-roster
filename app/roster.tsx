@@ -148,6 +148,23 @@ export default function Roster() {
             </Text>
           </TouchableOpacity>
           <View style={styles.spacer} />
+          {/*
+            Live updates normally need no announcing; only their absence does.
+            The socket reconnects on its own, and every rejoin refetches, so
+            this is a heads-up with a manual catch-up behind it — not a
+            recovery the manager has to perform.
+          */}
+          {configured && roster.syncStatus === 'offline' && (
+            <TouchableOpacity
+              style={styles.syncPill}
+              onPress={onRefresh}
+              disabled={refreshing}
+              accessibilityRole="button"
+              accessibilityLabel="Live updates paused. Refresh now"
+            >
+              <Text style={styles.syncText}>⟳ Not live · tap to refresh</Text>
+            </TouchableOpacity>
+          )}
           {roster.locked && (
             <View style={styles.lockPill}>
               <Text style={styles.lockText}>🔒 Finalised</Text>
@@ -291,6 +308,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
+  syncPill: {
+    backgroundColor: '#FFF4E0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginRight: 8,
+  },
+  syncText: { fontSize: 13, fontWeight: '600', color: '#9A6200' },
   lockText: { fontSize: 13, fontWeight: '600', color: '#666' },
   content: {
     paddingHorizontal: 12,
