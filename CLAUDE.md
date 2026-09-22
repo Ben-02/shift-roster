@@ -60,6 +60,11 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
   after Sunday dinner service, summed over all assignments dated within that week.
 - **Week finalize:** a week can be locked per branch after hours are counted.
   Locked weeks reject edits unless explicitly unlocked; lock/unlock is audited.
+  **Finalizing a week that is not over yet is allowed, never blocked** — the
+  confirm adds a soft note ("This week isn't over yet.") and nothing more.
+  Unlock sets `locked = false`; it never deletes the `week_locks` row, so the
+  row keeps its own history alongside the `audit_log` trail.
+  (Ruling: 2026-09-22.)
 - Replacing a staff member on a shift = simple reassignment (edit the row).
   No absence statuses, no swap workflow.
 - Employees are **deactivated, never deleted** (hidden from pickers, history kept).
@@ -131,6 +136,18 @@ MVVM-style layered architecture. Respect the layer boundaries strictly:
 - **The roster is the landing screen** (`/roster`) — there is no separate home
   screen. Account and sign-out live in `/settings`; Staff is reached from the
   roster header. (Ruling: 2026-09-10.)
+- **Hours are displayed as decimal hours** — `28.5 h`, never `28h 30m`. Every
+  time sits on a 30-minute increment, so the fraction is always `.0` or `.5`,
+  and decimal hours is the form a payroll sheet wants. (Ruling: 2026-09-22.)
+- **The hours report is reached from the roster** (`/hours`): a `Σ Hours`
+  button in the roster toolbar, and the `🔒 Finalised` pill is tappable to
+  the same place — "why is this read-only" and "show me the numbers" are one
+  question. It opens on the roster's current branch and week; opened cold it
+  defaults to the **current** week, like the roster. (Ruling: 2026-09-22.)
+- **The hours breakdown shows times on every line**, template or not. The
+  chip rule above is a roster-grid rule, for scannability; the report exists to
+  be checked line by line against the book, so every number is visible.
+  (Ruling: 2026-09-22.)
 
 ## Workflow
 
