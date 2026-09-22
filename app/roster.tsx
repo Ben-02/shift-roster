@@ -89,6 +89,12 @@ export default function Roster() {
     }
   }
 
+  // Hours opens on exactly what the roster is showing, so nothing is re-picked.
+  const hoursHref = {
+    pathname: '/hours' as const,
+    params: { branch: roster.branchId ?? '', week: roster.weekStartMonday },
+  };
+
   const subtitle = roster.loading
     ? 'Loading…'
     : `${roster.branchName}${roster.branchName ? ' · ' : ''}${formatShiftCount(
@@ -147,6 +153,11 @@ export default function Roster() {
               ⧉ Copy last week
             </Text>
           </TouchableOpacity>
+          <Link href={hoursHref} asChild>
+            <TouchableOpacity style={styles.hoursButton} accessibilityRole="button">
+              <Text style={styles.copyText}>Σ Hours</Text>
+            </TouchableOpacity>
+          </Link>
           <View style={styles.spacer} />
           {/*
             Live updates normally need no announcing; only their absence does.
@@ -165,10 +176,21 @@ export default function Roster() {
               <Text style={styles.syncText}>⟳ Not live · tap to refresh</Text>
             </TouchableOpacity>
           )}
+          {/*
+            "Why is this read-only" and "show me the numbers" are the same
+            question, so the pill goes where the answer is (CLAUDE.md ruling
+            2026-09-22) — and it is the only route to Unlock.
+          */}
           {roster.locked && (
-            <View style={styles.lockPill}>
-              <Text style={styles.lockText}>🔒 Finalised</Text>
-            </View>
+            <Link href={hoursHref} asChild>
+              <TouchableOpacity
+                style={styles.lockPill}
+                accessibilityRole="button"
+                accessibilityLabel="Week finalised. Open the hours report"
+              >
+                <Text style={styles.lockText}>🔒 Finalised</Text>
+              </TouchableOpacity>
+            </Link>
           )}
         </View>
       </View>
@@ -299,6 +321,7 @@ const styles = StyleSheet.create({
   switcher: { flex: 1 },
   toolbar: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
   copyButton: { paddingVertical: 8, paddingRight: 12 },
+  hoursButton: { paddingVertical: 8, paddingRight: 12 },
   copyText: { fontSize: 15, fontWeight: '600', color: '#208AEF' },
   copyTextDisabled: { color: '#BBB' },
   spacer: { flex: 1 },
