@@ -32,6 +32,7 @@ supabase/migrations/0006_close_day.sql
 supabase/migrations/0007_day_lock_enforcement.sql
 supabase/migrations/0008_audit_payload_fix.sql
 supabase/migrations/0009_realtime_publication.sql
+supabase/migrations/0010_week_lock_metadata.sql
 supabase/seed.sql
 ```
 
@@ -77,3 +78,9 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
   to the `supabase_realtime` publication so Realtime streams their changes to
   every signed-in manager. Replica identity stays at the default (delete events
   carry the primary key, which is all the client uses). Idempotent.
+- **0010** — stamps `week_locks.locked_by` / `locked_at` on every lock and
+  unlock. `week_locks` was the one user-editable table with no touch trigger,
+  so `locked_by` was never set by anything and `locked_at` only took its insert
+  default — a re-finalized week kept the first lock's timestamp. Unlike the
+  `updated_by` touch, this re-stamps on every write (including an upsert's ON
+  CONFLICT path), because the point is who performed *this* lock or unlock.
