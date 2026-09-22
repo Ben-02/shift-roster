@@ -154,7 +154,13 @@ describe('applyDayOverrideChange', () => {
 });
 
 describe('applyWeekLockChange', () => {
-  const lock: WeekLock = { branchId: RIVERSIDE, weekStart: MONDAY, locked: true };
+  const lock: WeekLock = {
+    branchId: RIVERSIDE,
+    weekStart: MONDAY,
+    locked: true,
+    lockedBy: 'ben',
+    lockedAt: '2026-09-20T13:00:00Z',
+  };
 
   it('adopts a lock for the displayed branch and week', () => {
     expect(applyWeekLockChange(null, { kind: 'upsert', row: lock }, scope))

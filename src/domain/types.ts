@@ -60,6 +60,15 @@ export interface WeekLock {
   branchId: string;
   weekStart: ISODate;
   locked: boolean;
+  /**
+   * Who performed the last lock or unlock, and when — stamped by the database
+   * (migration 0010), never by the client. `lockedBy` is a profile id; the
+   * screen resolves it to a display name. Null only for a row written without
+   * a signed-in user, which the app never does.
+   */
+  lockedBy: string | null;
+  /** Timestamptz as the database returns it (ISO 8601, UTC). */
+  lockedAt: string | null;
 }
 
 /**
