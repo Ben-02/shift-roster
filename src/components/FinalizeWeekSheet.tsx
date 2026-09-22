@@ -62,9 +62,11 @@ export function FinalizeWeekSheet({
 
             {finalising && (
               <Text style={styles.figures}>
-                {formatPeopleCount(report.staffCount)} ·{' '}
-                {formatShiftCount(report.shiftCount)} ·{' '}
-                {formatHours(report.totalHours)} h
+                {report.staffCount === 0
+                  ? 'Nothing rostered'
+                  : `${formatPeopleCount(report.staffCount)} · ${formatShiftCount(
+                      report.shiftCount,
+                    )} · ${formatHours(report.totalHours)} h`}
               </Text>
             )}
 

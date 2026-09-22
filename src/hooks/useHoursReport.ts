@@ -62,6 +62,22 @@ function localDateOf(timestamp: string | null): ISODate | null {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
+/**
+ * The week to open on. On the web build this arrives from the address bar, so
+ * it may be anything at all; week math throws on a malformed date, and a
+ * crashed screen is a worse answer than the current week.
+ */
+function safeWeekStart(candidate: ISODate | undefined): ISODate {
+  if (candidate) {
+    try {
+      return weekStart(candidate);
+    } catch {
+      // Fall through to the current week.
+    }
+  }
+  return weekStart(todayISO());
+}
+
 export interface UseHoursReportOptions {
   /** Where the roster was when Hours was tapped, so nothing is re-picked. */
   branchId?: string;
@@ -121,12 +137,17 @@ export function useHoursReport(
   const [weekStartMonday, setWeekStartMonday] = useState(() =>
     // Opened cold, the report lands on the current week, like the roster
     // (CLAUDE.md ruling 2026-09-22).
-    weekStart(options.weekStartMonday ?? todayISO()),
+    safeWeekStart(options.weekStartMonday),
   );
   const [selectedBranchId, setBranchId] = useState<string | null>(
     options.branchId ?? null,
   );
-  const branchId = selectedBranchId ?? branches[0]?.id ?? null;
+  // On web the branch is in the address bar and can be anything. An id no
+  // branch has would otherwise stick, leaving a permanently empty report.
+  const branchId =
+    (branches.some((b) => b.id === selectedBranchId) ? selectedBranchId : null) ??
+    branches[0]?.id ??
+    null;
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [lock, setLock] = useState<WeekLock | null>(null);
@@ -275,7 +296,6 @@ export function useHoursReport(
     async (locked: boolean) => {
       if (!branchId) return;
       setActionError(null);
-      const before = lock;
       setBusy(true);
       try {
         const row = await weekLocksRepo.setLocked(
@@ -289,7 +309,9 @@ export function useHoursReport(
           applyWeekLockChange(prev, { kind: 'upsert', row }, scopeRef.current),
         );
       } catch (e) {
-        setLock(before);
+        // Nothing was applied optimistically, so there is nothing to undo —
+        // and restoring a snapshot here would discard whatever another
+        // manager's change streamed in while the write was in flight.
         setActionError(
           message(
             e,
@@ -302,7 +324,7 @@ export function useHoursReport(
         setBusy(false);
       }
     },
-    [branchId, lock, weekStartMonday],
+    [branchId, weekStartMonday],
   );
 
   const branchNames = useMemo(

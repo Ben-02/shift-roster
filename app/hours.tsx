@@ -157,7 +157,7 @@ export default function Hours() {
               (BUILD_PLAN §2, screen 4). A finalised week needs no banner — the
               bar below names who finalised it.
             */}
-            {!hours.locked && !hours.loading && (
+            {!hours.locked && !hours.loading && !hours.error && (
               <Text style={styles.openBanner}>
                 Not finalised — these totals can still change.
               </Text>
