@@ -15,6 +15,7 @@ import { AssignmentSheet, type SheetTarget } from '@/components/AssignmentSheet'
 import { BranchSwitcher } from '@/components/BranchSwitcher';
 import { CopyWeekSheet } from '@/components/CopyWeekSheet';
 import { DayCard } from '@/components/DayCard';
+import { ResetWeekSheet } from '@/components/ResetWeekSheet';
 import { WeekNavigator } from '@/components/WeekNavigator';
 import {
   addWeeks,
@@ -42,6 +43,12 @@ export default function Roster() {
 
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
   const [copy, setCopy] = useState<CopyState | null>(null);
+  /**
+   * The shift count the reset confirm promised, frozen when it opened. A live
+   * edit arriving meanwhile must not silently change what is removed: the
+   * server compares this number and removes nothing if it no longer matches.
+   */
+  const [resetCount, setResetCount] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const scrollRef = useRef<ScrollView>(null);
@@ -87,6 +94,12 @@ export default function Roster() {
         error: e instanceof Error ? e.message : 'Could not read last week.',
       });
     }
+  }
+
+  async function onConfirmReset() {
+    if (resetCount === null) return;
+    await roster.resetWeek(resetCount);
+    setResetCount(null);
   }
 
   // Hours opens on exactly what the roster is showing, so nothing is re-picked.
@@ -268,9 +281,31 @@ export default function Roster() {
                   onPressChip={(chip) =>
                     setSheet({ mode: 'edit', assignmentId: chip.assignment.id })
                   }
+                  onSaveNote={(text) => roster.saveDayNote(day.date, text)}
                   onLayoutY={(y) => onDayLayout(day.date, y)}
                 />
               ))}
+
+            {/*
+              Reset lives at the very bottom, as far from Copy last week as the
+              screen allows, and muted: it is rare and cannot be undone
+              (ruling 2026-09-26). Not offered for a finalised week — the
+              server rejects it there anyway — or when there is nothing to
+              remove.
+            */}
+            {roster.branchId &&
+              !roster.loading &&
+              !roster.locked &&
+              roster.shiftCount > 0 && (
+                <TouchableOpacity
+                  style={styles.resetLink}
+                  onPress={() => setResetCount(roster.shiftCount)}
+                  disabled={roster.busy}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.resetText}>Reset this week…</Text>
+                </TouchableOpacity>
+              )}
           </>
         )}
       </ScrollView>
@@ -282,6 +317,7 @@ export default function Roster() {
           branchNames={branchNames}
           employees={roster.employees}
           assignments={roster.assignments}
+          readOnly={roster.locked}
           onClose={() => setSheet(null)}
           onAssign={roster.assign}
           onAssignWholeDay={roster.assignWholeDay}
@@ -303,6 +339,18 @@ export default function Roster() {
             if (copy.plan) void roster.commitCopy(copy.plan);
             setCopy(null);
           }}
+        />
+      )}
+
+      {resetCount !== null && (
+        <ResetWeekSheet
+          branchName={roster.branchName}
+          weekStartMonday={roster.weekStartMonday}
+          shiftCount={resetCount}
+          weekHasEnded={roster.weekEnded}
+          busy={roster.busy}
+          onCancel={() => setResetCount(null)}
+          onConfirm={() => void onConfirmReset()}
         />
       )}
     </View>
@@ -363,6 +411,14 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   actionErrorText: { fontSize: 14, color: '#C0261C' },
+  resetLink: {
+    alignSelf: 'center',
+    minHeight: 48,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  resetText: { fontSize: 14, color: '#C98A85' },
   lockBanner: {
     backgroundColor: '#F2F2F2',
     borderRadius: 10,

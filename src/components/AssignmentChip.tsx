@@ -10,10 +10,13 @@ interface Props {
 /**
  * One rostered person. The name is the payload; times appear ONLY when they
  * deviate from the service template (CLAUDE.md), so any time text on a chip is
- * a real signal rather than noise repeated across every shift.
+ * a real signal rather than noise repeated across every shift. A shift note
+ * is only a 📝 marker here — its text is read in the edit sheet, so a note's
+ * length never costs grid space (ruling 2026-09-26).
  */
 export function AssignmentChip({ chip, onPress }: Props) {
-  const { employeeName, hasCustomTimes, clashBranchName, pending } = chip;
+  const { employeeName, hasCustomTimes, clashBranchName, pending, hasNote } =
+    chip;
 
   return (
     <TouchableOpacity
@@ -21,7 +24,7 @@ export function AssignmentChip({ chip, onPress }: Props) {
       onPress={onPress}
       disabled={pending}
       accessibilityRole="button"
-      accessibilityLabel={`Edit ${employeeName}'s shift`}
+      accessibilityLabel={`Edit ${employeeName}'s shift${hasNote ? ', has note' : ''}`}
     >
       <Text style={styles.name} numberOfLines={1}>
         {employeeName}
@@ -29,6 +32,11 @@ export function AssignmentChip({ chip, onPress }: Props) {
       {hasCustomTimes && (
         <Text style={styles.times}>
           {formatTimeRange(chip.assignment.startTime, chip.assignment.endTime)}
+        </Text>
+      )}
+      {hasNote && (
+        <Text style={styles.noteMarker} accessibilityElementsHidden>
+          📝
         </Text>
       )}
       {clashBranchName && (
@@ -75,6 +83,7 @@ const styles = StyleSheet.create({
   pending: { opacity: 0.5 },
   name: { fontSize: 16, fontWeight: '600', color: '#0B5FA5' },
   times: { fontSize: 13, color: '#3C7DB8' },
+  noteMarker: { fontSize: 13 },
   clash: {
     backgroundColor: '#FFF4E5',
     borderRadius: 6,
