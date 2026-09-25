@@ -2,6 +2,8 @@ import {
   formatDayAndDate,
   formatDayHeading,
   formatPeopleCount,
+  formatHours,
+  formatHoursLabel,
   formatShiftCount,
   formatShortDate,
   formatTimeRange,
@@ -58,5 +60,26 @@ describe('counts and time ranges', () => {
     expect(formatPeopleCount(3)).toBe('3 people');
     expect(formatShiftCount(1)).toBe('1 shift');
     expect(formatShiftCount(34)).toBe('34 shifts');
+  });
+});
+
+describe('formatHours', () => {
+  it('renders payable hours as a decimal, dropping a trailing .0', () => {
+    expect(formatHours(4.5)).toBe('4.5');
+    expect(formatHours(8)).toBe('8');
+    expect(formatHours(0)).toBe('0');
+    expect(formatHours(212.5)).toBe('212.5');
+  });
+
+  it('absorbs float drift from repeated addition', () => {
+    // 0.1 + 0.2 arithmetic never occurs here, but summing many 4.5s can leave
+    // a long tail; the report must never print 38.499999999999996.
+    expect(formatHours(38.499999999999996)).toBe('38.5');
+  });
+
+  it('speaks hours for accessibility labels', () => {
+    expect(formatHoursLabel(4.5)).toBe('4.5 hours');
+    expect(formatHoursLabel(1)).toBe('1 hour');
+    expect(formatHoursLabel(0)).toBe('0 hours');
   });
 });

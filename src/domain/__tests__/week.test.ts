@@ -1,11 +1,13 @@
 import {
   addDays,
   addWeeks,
+  hasWeekEnded,
   isInWeek,
   isMonday,
   isSameWeek,
   isWeekend,
   weekDays,
+  weekEnd,
   weekStart,
   weekdayIndex,
 } from '../week';
@@ -112,5 +114,29 @@ describe('malformed input', () => {
     expect(() => weekStart('not-a-date')).toThrow();
     expect(() => weekStart('2026-02-31')).toThrow();
     expect(() => weekStart('2026-13-01')).toThrow();
+  });
+});
+
+describe('weekEnd / hasWeekEnded', () => {
+  it('ends the pay week on the Sunday six days after its Monday', () => {
+    expect(weekEnd('2026-09-14')).toBe('2026-09-20');
+    // Any date in the week gives the same Sunday.
+    expect(weekEnd('2026-09-17')).toBe('2026-09-20');
+    expect(weekEnd('2026-09-20')).toBe('2026-09-20');
+  });
+
+  it('counts Sunday itself as reached — finalizing happens Sunday night', () => {
+    expect(hasWeekEnded('2026-09-14', '2026-09-20')).toBe(true);
+  });
+
+  it('is false while the week is still running', () => {
+    expect(hasWeekEnded('2026-09-14', '2026-09-19')).toBe(false);
+    expect(hasWeekEnded('2026-09-14', '2026-09-14')).toBe(false);
+    // A future week has plainly not ended.
+    expect(hasWeekEnded('2026-09-21', '2026-09-19')).toBe(false);
+  });
+
+  it('is true for any week already past', () => {
+    expect(hasWeekEnded('2026-09-07', '2026-09-16')).toBe(true);
   });
 });

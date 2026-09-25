@@ -100,3 +100,21 @@ export function isSameWeek(a: ISODate, b: ISODate): boolean {
 export function isInWeek(date: ISODate, weekStartMonday: ISODate): boolean {
   return weekStart(date) === weekStart(weekStartMonday);
 }
+
+/** The Sunday that ends the pay week containing `date`. */
+export function weekEnd(date: ISODate): ISODate {
+  return addDays(weekStart(date), 6);
+}
+
+/**
+ * True when the pay week has reached its last day — `today` is that week's
+ * Sunday or later.
+ *
+ * Finalizing normally happens on Sunday night, after dinner service (CLAUDE.md),
+ * so Sunday itself counts as reached: the hours screen's "this week isn't over
+ * yet" note must not fire on the most common path. ISO dates compare correctly
+ * as strings, which keeps this free of any clock or timezone.
+ */
+export function hasWeekEnded(weekStartMonday: ISODate, today: ISODate): boolean {
+  return today >= weekEnd(weekStartMonday);
+}

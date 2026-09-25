@@ -83,3 +83,22 @@ export function formatPeopleCount(count: number): string {
 export function formatShiftCount(count: number): string {
   return count === 1 ? '1 shift' : `${count} shifts`;
 }
+
+/**
+ * '28.5' / '28' / '0' — payable hours as a decimal (CLAUDE.md ruling
+ * 2026-09-22: decimal hours, never '28h 30m'). Every time sits on a 30-minute
+ * increment, so the fraction is always .0 or .5; a trailing '.0' is dropped so
+ * a column of whole shifts reads as numbers rather than decimals. Rounded to
+ * two places as a guard against float drift from repeated addition.
+ */
+export function formatHours(hours: number): string {
+  const rounded = Math.round(hours * 100) / 100;
+  // Avoid '-0' for a zero that arrived as a negative zero.
+  return String(rounded === 0 ? 0 : rounded);
+}
+
+/** '28.5 hours' / '1 hour' — spoken form, for accessibility labels. */
+export function formatHoursLabel(hours: number): string {
+  const text = formatHours(hours);
+  return `${text} ${text === '1' ? 'hour' : 'hours'}`;
+}

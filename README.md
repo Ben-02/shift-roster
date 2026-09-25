@@ -60,3 +60,6 @@ every PR.
 - Services: lunch 10:00–14:30 (weekday) / 10:00–15:00 (weekend), dinner
   17:00–20:30. Times snap to 30 minutes and **are** the payable hours.
 - Hours are **strictly per-branch, never combined**.
+- A pay week is **finalized per branch** from the hours screen. A locked week is
+  read-only for everyone until it is unlocked, enforced by a database trigger,
+  and both directions are stamped and audited.
