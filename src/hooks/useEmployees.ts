@@ -1,23 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
-  activeEmployees,
-  groupByDepartment,
   normalizeEmployeeName,
   sortEmployees,
-  type Department,
   type Employee,
   type EmployeeDraft,
 } from '@/domain';
 import { employeesRepo } from '@/services/employeesRepo';
 
 interface UseEmployeesResult {
-  /** Everyone, sorted by name. */
+  /** Everyone, active and inactive, both branches, sorted by name. */
   employees: Employee[];
-  /** Active staff split FOH / BOH — the main list. */
-  activeByDepartment: Record<Department, Employee[]>;
-  /** Deactivated staff, kept visible so they can be brought back. */
-  inactive: Employee[];
   loading: boolean;
   /** Load/refresh failures. Mutation failures are thrown to the caller. */
   error: string | null;
@@ -25,6 +18,8 @@ interface UseEmployeesResult {
   addEmployee: (input: EmployeeDraft) => Promise<Employee>;
   updateEmployee: (id: string, input: EmployeeDraft) => Promise<Employee>;
   setEmployeeActive: (id: string, active: boolean) => Promise<Employee>;
+  /** Deactivated and never rostered only — the server refuses anyone else. */
+  deleteEmployee: (id: string) => Promise<void>;
 }
 
 function message(e: unknown, fallback: string): string {
@@ -32,9 +27,12 @@ function message(e: unknown, fallback: string): string {
 }
 
 /**
- * Staff ViewModel. Owns the employee list and the write path for M2:
- * add, edit, deactivate/reactivate. Mutations patch local state with the row
- * the DB returns rather than refetching the whole list.
+ * The employee list and its write path: add, edit (with branch memberships),
+ * deactivate/reactivate, delete. Mutations patch local state with the row the
+ * DB returns rather than refetching the whole list.
+ *
+ * Shared by the roster, the hours report and both staff screens; the screen
+ * ViewModels (useStaff, useDeactivatedStaff) derive their lists from this.
  */
 export function useEmployees(enabled = true): UseEmployeesResult {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -89,6 +87,7 @@ export function useEmployees(enabled = true): UseEmployeesResult {
       const created = await employeesRepo.create({
         name: normalizeEmployeeName(input.name),
         department: input.department,
+        branchIds: input.branchIds,
       });
       upsertLocal(created);
       return created;
@@ -101,6 +100,7 @@ export function useEmployees(enabled = true): UseEmployeesResult {
       const updated = await employeesRepo.update(id, {
         name: normalizeEmployeeName(input.name),
         department: input.department,
+        branchIds: input.branchIds,
       });
       upsertLocal(updated);
       return updated;
@@ -117,24 +117,19 @@ export function useEmployees(enabled = true): UseEmployeesResult {
     [upsertLocal],
   );
 
-  const activeByDepartment = useMemo(
-    () => groupByDepartment(activeEmployees(employees)),
-    [employees],
-  );
-  const inactive = useMemo(
-    () => employees.filter((e) => !e.active),
-    [employees],
-  );
+  const deleteEmployee = useCallback(async (id: string) => {
+    await employeesRepo.remove(id);
+    setEmployees((prev) => prev.filter((e) => e.id !== id));
+  }, []);
 
   return {
     employees,
-    activeByDepartment,
-    inactive,
     loading,
     error,
     refresh: load,
     addEmployee,
     updateEmployee,
     setEmployeeActive,
+    deleteEmployee,
   };
 }

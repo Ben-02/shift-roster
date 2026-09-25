@@ -95,6 +95,12 @@ export default function Roster() {
     params: { branch: roster.branchId ?? '', week: roster.weekStartMonday },
   };
 
+  // Staff opens on this branch's list; the switcher there can change it.
+  const staffHref = {
+    pathname: '/staff' as const,
+    params: { branch: roster.branchId ?? '' },
+  };
+
   const subtitle = roster.loading
     ? 'Loading…'
     : `${roster.branchName}${roster.branchName ? ' · ' : ''}${formatShiftCount(
@@ -105,7 +111,7 @@ export default function Roster() {
     <View style={styles.flex}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <View style={styles.headerRow}>
-          <Link href="/staff" asChild>
+          <Link href={staffHref} asChild>
             <TouchableOpacity style={styles.navButton} accessibilityRole="button">
               <Text style={styles.navText}>Staff</Text>
             </TouchableOpacity>

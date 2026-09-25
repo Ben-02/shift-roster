@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { Link, Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,31 +11,48 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BranchSwitcher } from '@/components/BranchSwitcher';
 import { EmployeeFormSheet } from '@/components/EmployeeFormSheet';
 import { EmployeeRow } from '@/components/EmployeeRow';
 import { DEPARTMENTS, type Employee } from '@/domain';
 import { useAuth } from '@/hooks/useAuth';
-import { useEmployees } from '@/hooks/useEmployees';
+import { useStaff } from '@/hooks/useStaff';
 
 /** What the sheet is doing: adding someone new, or editing an existing row. */
 type SheetState = { mode: 'add' } | { mode: 'edit'; employee: Employee };
 
+/** A route param arrives as string | string[] | undefined. */
+function one(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Staff (screen 5): one branch's staff list, opened on the branch the roster
+ * was showing. Deactivated staff are on their own screen, behind the muted
+ * link at the bottom (CLAUDE.md ruling 2026-09-26).
+ */
 export default function Staff() {
   const { session, configured } = useAuth();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ branch?: string }>();
+  // Read once: after mount the switcher owns the choice.
+  const [initialBranch] = useState(() => one(params.branch));
   const {
-    activeByDepartment,
-    inactive,
+    branches,
+    branchId,
+    branchName,
+    setBranchId,
+    byDepartment,
+    deactivatedCount,
     loading,
     error,
     refresh,
     addEmployee,
     updateEmployee,
     setEmployeeActive,
-  } = useEmployees(configured);
+  } = useStaff(configured, initialBranch);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   if (!session) {
     return <Redirect href="/login" />;
@@ -50,19 +67,8 @@ export default function Staff() {
     }
   }
 
-  async function onReactivate(employee: Employee) {
-    setActionError(null);
-    try {
-      await setEmployeeActive(employee.id, true);
-    } catch (e) {
-      setActionError(
-        e instanceof Error ? e.message : `Could not reactivate ${employee.name}.`,
-      );
-    }
-  }
-
-  const totalActive = DEPARTMENTS.reduce(
-    (sum, d) => sum + activeByDepartment[d].length,
+  const totalHere = DEPARTMENTS.reduce(
+    (sum, d) => sum + byDepartment[d].length,
     0,
   );
 
@@ -93,6 +99,14 @@ export default function Staff() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.switcher}>
+        <BranchSwitcher
+          branches={branches}
+          value={branchId}
+          onChange={setBranchId}
+        />
+      </View>
+
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -109,17 +123,18 @@ export default function Staff() {
         ) : (
           <>
             {error && <Text style={styles.error}>{error}</Text>}
-            {actionError && <Text style={styles.error}>{actionError}</Text>}
 
             {DEPARTMENTS.map((department) => {
-              const staff = activeByDepartment[department];
+              const staff = byDepartment[department];
               return (
                 <View key={department} style={styles.section}>
                   <Text style={styles.sectionTitle}>
                     {department} · {staff.length}
                   </Text>
                   {staff.length === 0 ? (
-                    <Text style={styles.muted}>No active {department} staff.</Text>
+                    <Text style={styles.muted}>
+                      No {department} staff at {branchName}.
+                    </Text>
                   ) : (
                     staff.map((employee) => (
                       <EmployeeRow
@@ -133,26 +148,23 @@ export default function Staff() {
               );
             })}
 
-            {totalActive === 0 && !error && (
+            {totalHere === 0 && !error && (
               <Text style={styles.muted}>
-                No staff yet — tap “+ Add” to create the first one.
+                No staff at {branchName} yet — tap “+ Add” to add someone.
               </Text>
             )}
 
-            {inactive.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>
-                  Inactive · {inactive.length}
-                </Text>
-                {inactive.map((employee) => (
-                  <EmployeeRow
-                    key={employee.id}
-                    employee={employee}
-                    onPress={() => setSheet({ mode: 'edit', employee })}
-                    onReactivate={() => onReactivate(employee)}
-                  />
-                ))}
-              </View>
+            {deactivatedCount > 0 && (
+              <Link href="/deactivated-staff" asChild>
+                <TouchableOpacity
+                  style={styles.deactivatedLink}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.deactivatedText}>
+                    Deactivated staff ({deactivatedCount}) ›
+                  </Text>
+                </TouchableOpacity>
+              </Link>
             )}
           </>
         )}
@@ -161,6 +173,8 @@ export default function Staff() {
       {sheet && (
         <EmployeeFormSheet
           employee={sheet.mode === 'edit' ? sheet.employee : null}
+          branches={branches}
+          currentBranchId={branchId}
           onClose={() => setSheet(null)}
           onSubmit={async (draft) => {
             if (sheet.mode === 'edit') {
@@ -169,9 +183,9 @@ export default function Staff() {
               await addEmployee(draft);
             }
           }}
-          onSetActive={async (active) => {
+          onDeactivate={async () => {
             if (sheet.mode === 'edit') {
-              await setEmployeeActive(sheet.employee.id, active);
+              await setEmployeeActive(sheet.employee.id, false);
             }
           }}
         />
@@ -200,6 +214,13 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700', color: '#111' },
   add: { paddingVertical: 8, paddingLeft: 8, minWidth: 72, alignItems: 'flex-end' },
   addText: { fontSize: 17, fontWeight: '600', color: '#208AEF' },
+  switcher: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
   content: {
     paddingHorizontal: 16,
     paddingTop: 8,
@@ -219,4 +240,6 @@ const styles = StyleSheet.create({
   },
   muted: { fontSize: 15, color: '#999', paddingVertical: 8 },
   error: { fontSize: 14, color: '#C0261C', paddingVertical: 8 },
+  deactivatedLink: { marginTop: 24, paddingVertical: 14 },
+  deactivatedText: { fontSize: 15, color: '#999' },
 });

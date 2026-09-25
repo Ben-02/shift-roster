@@ -9,13 +9,14 @@ import {
 } from 'react-native';
 
 import {
-  buildAssignGroups,
-  compareEmployees,
+  buildAssignPicker,
   formatDayAndDate,
   formatTimeRange,
   parseTime,
   SERVICE_LABELS,
   serviceTemplate,
+  splitByMembership,
+  type AssignOption,
   type Assignment,
   type AssignmentPatch,
   type ClockTime,
@@ -25,7 +26,6 @@ import {
   type Service,
 } from '@/domain';
 
-import { DepartmentToggle } from './DepartmentToggle';
 import { TimeStepper } from './TimeStepper';
 
 /** What the sheet was opened on: an empty slot, or an existing chip. */
@@ -60,11 +60,15 @@ interface Props {
  * ADD (from a "+" slot): tapping a name assigns immediately with the service's
  * template times and that person's own department, and the sheet stays open —
  * so one person on one shift is two taps, and filling a service is one more tap
- * per person. Tapping a ticked name takes them off again.
+ * per person. Tapping a ticked name takes them off again. This branch's staff
+ * are listed; everyone else waits under a collapsed "Other staff" for
+ * emergency cover, so covering never needs a membership change.
  *
- * EDIT (from a chip): times, department, replace, add the day's other service,
- * remove. Times are staged locally and saved once, so nudging a stepper four
- * times writes one row and one audit entry rather than four.
+ * EDIT (from a chip): times, replace, remove. Times are staged locally and
+ * saved once, so nudging a stepper four times writes one row and one audit
+ * entry rather than four. There is no department control: a shift's
+ * department is always the employee's default, and no "add the other service"
+ * — whole day lives in add mode (CLAUDE.md ruling 2026-09-26).
  */
 export function AssignmentSheet(props: Props) {
   return (
@@ -99,7 +103,8 @@ function AddMode({
   // In whole-day mode the list is keyed off lunch, with dinner looked up
   // alongside so a person already on both reads as done rather than tappable.
   const listService: Service = addTo === 'dinner' ? 'dinner' : 'lunch';
-  const groups = buildAssignGroups({
+  const [showOthers, setShowOthers] = useState(false);
+  const { groups, others } = buildAssignPicker({
     branchId,
     date,
     service: listService,
@@ -118,6 +123,60 @@ function AddMode({
   );
 
   const template = serviceTemplate(listService, date);
+
+  function renderOption(option: AssignOption) {
+    const wholeDay = addTo === 'whole-day';
+    const onBoth =
+      wholeDay &&
+      option.assignmentId !== null &&
+      dinnerIds.has(option.employee.id);
+    const ticked = wholeDay ? onBoth : option.assignmentId !== null;
+
+    const status = onBoth
+      ? 'on both'
+      : option.clashBranchName
+        ? `⚠ also at ${option.clashBranchName}`
+        : wholeDay && option.assignmentId !== null
+          ? 'on lunch'
+          : option.onOtherService
+            ? `on ${listService === 'lunch' ? 'dinner' : 'lunch'}`
+            : '';
+    // A non-member lifted into the list is covering; say so.
+    const note = [option.isCover && ticked ? 'cover' : '', status]
+      .filter(Boolean)
+      .join(' · ');
+
+    return (
+      <TouchableOpacity
+        key={option.employee.id}
+        style={styles.option}
+        disabled={onBoth}
+        onPress={() => {
+          if (wholeDay) {
+            void onAssignWholeDay(option.employee, date);
+          } else if (option.assignmentId) {
+            void onUnassign(option.assignmentId);
+          } else {
+            void onAssign(option.employee, date, listService);
+          }
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ selected: ticked }}
+      >
+        <Text style={[styles.tick, ticked && styles.tickOn]}>
+          {ticked ? '✓' : ''}
+        </Text>
+        <Text
+          style={[styles.optionName, onBoth && styles.optionNameDone]}
+          numberOfLines={1}
+        >
+          {option.employee.name}
+        </Text>
+        <View style={styles.spacer} />
+        {note !== '' && <Text style={styles.note}>{note}</Text>}
+      </TouchableOpacity>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -156,59 +215,29 @@ function AddMode({
         <View key={group.department} style={styles.group}>
           <Text style={styles.groupLabel}>{group.department}</Text>
           {group.options.length === 0 && (
-            <Text style={styles.muted}>No active {group.department} staff.</Text>
+            <Text style={styles.muted}>
+              No {group.department} staff at {branchNames[branchId] ?? 'this branch'}.
+            </Text>
           )}
-          {group.options.map((option) => {
-            const wholeDay = addTo === 'whole-day';
-            const onBoth =
-              wholeDay &&
-              option.assignmentId !== null &&
-              dinnerIds.has(option.employee.id);
-            const ticked = wholeDay ? onBoth : option.assignmentId !== null;
-
-            const note = onBoth
-              ? 'on both'
-              : option.clashBranchName
-                ? `⚠ also at ${option.clashBranchName}`
-                : wholeDay && option.assignmentId !== null
-                  ? 'on lunch'
-                  : option.onOtherService
-                    ? `on ${listService === 'lunch' ? 'dinner' : 'lunch'}`
-                    : '';
-
-            return (
-              <TouchableOpacity
-                key={option.employee.id}
-                style={styles.option}
-                disabled={onBoth}
-                onPress={() => {
-                  if (wholeDay) {
-                    void onAssignWholeDay(option.employee, date);
-                  } else if (option.assignmentId) {
-                    void onUnassign(option.assignmentId);
-                  } else {
-                    void onAssign(option.employee, date, listService);
-                  }
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: ticked }}
-              >
-                <Text style={[styles.tick, ticked && styles.tickOn]}>
-                  {ticked ? '✓' : ''}
-                </Text>
-                <Text
-                  style={[styles.optionName, onBoth && styles.optionNameDone]}
-                  numberOfLines={1}
-                >
-                  {option.employee.name}
-                </Text>
-                <View style={styles.spacer} />
-                {note !== '' && <Text style={styles.note}>{note}</Text>}
-              </TouchableOpacity>
-            );
-          })}
+          {group.options.map(renderOption)}
         </View>
       ))}
+
+      {others.length > 0 && (
+        <View style={styles.group}>
+          <TouchableOpacity
+            style={styles.othersToggle}
+            onPress={() => setShowOthers((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showOthers }}
+          >
+            <Text style={styles.othersText}>
+              Other staff ({others.length}) {showOthers ? '⌄' : '›'}
+            </Text>
+          </TouchableOpacity>
+          {showOthers && others.map(renderOption)}
+        </View>
+      )}
 
       <TouchableOpacity
         style={styles.primary}
@@ -227,7 +256,6 @@ function EditMode({
   employees,
   assignments,
   onClose,
-  onAssign,
   onUnassign,
   onEdit,
 }: Props & { target: Extract<SheetTarget, { mode: 'edit' }> }) {
@@ -236,10 +264,8 @@ function EditMode({
     start: assignment?.startTime ?? '10:00',
     end: assignment?.endTime ?? '14:30',
   });
-  const [department, setDepartment] = useState<Department>(
-    assignment?.department ?? 'FOH',
-  );
   const [replacing, setReplacing] = useState(false);
+  const [showOthers, setShowOthers] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   // The row can vanish under the sheet (another manager, or our own remove).
@@ -263,27 +289,14 @@ function EditMode({
   const isTemplateTimes =
     times.start === template.start && times.end === template.end;
   const dirty =
-    times.start !== assignment.startTime ||
-    times.end !== assignment.endTime ||
-    department !== assignment.department;
+    times.start !== assignment.startTime || times.end !== assignment.endTime;
   const validTimes = parseTime(times.end) > parseTime(times.start);
 
-  /** Pending time/department edits ride along with whatever action is taken. */
+  /** Pending time edits ride along with whatever action is taken. */
   const stagedPatch: AssignmentPatch = {
     startTime: times.start,
     endTime: times.end,
-    department,
   };
-
-  const otherService: Service =
-    assignment.service === 'lunch' ? 'dinner' : 'lunch';
-  const hasOtherService = assignments.some(
-    (a) =>
-      a.branchId === branchId &&
-      a.date === assignment.date &&
-      a.service === otherService &&
-      a.employeeId === assignment.employeeId,
-  );
 
   if (replacing) {
     const takenIds = new Set(
@@ -296,9 +309,35 @@ function EditMode({
         )
         .map((a) => a.employeeId),
     );
-    const candidates = employees
-      .filter((e) => e.active && !takenIds.has(e.id))
-      .sort(compareEmployees);
+    const { members, others } = splitByMembership(
+      employees.filter((e) => !takenIds.has(e.id)),
+      branchId,
+    );
+
+    const renderCandidate = (candidate: Employee) => (
+      <TouchableOpacity
+        key={candidate.id}
+        style={styles.option}
+        onPress={() => {
+          // The shift takes the new person's own department (ruling
+          // 2026-09-26) — never the replaced person's.
+          void onEdit(assignment.id, {
+            ...stagedPatch,
+            employeeId: candidate.id,
+            department: candidate.department,
+          });
+          onClose();
+        }}
+        accessibilityRole="button"
+      >
+        <Text style={styles.tick} />
+        <Text style={styles.optionName} numberOfLines={1}>
+          {candidate.name}
+        </Text>
+        <View style={styles.spacer} />
+        <Text style={styles.note}>{candidate.department}</Text>
+      </TouchableOpacity>
+    );
 
     return (
       <ScrollView contentContainerStyle={styles.content}>
@@ -309,30 +348,26 @@ function EditMode({
           {formatTimeRange(times.start, times.end)} — the times stay as they are.
         </Text>
 
-        {candidates.length === 0 && (
+        {members.length === 0 && others.length === 0 && (
           <Text style={styles.muted}>Everyone else is already on this service.</Text>
         )}
-        {candidates.map((candidate) => (
-          <TouchableOpacity
-            key={candidate.id}
-            style={styles.option}
-            onPress={() => {
-              void onEdit(assignment.id, {
-                ...stagedPatch,
-                employeeId: candidate.id,
-              });
-              onClose();
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.tick} />
-            <Text style={styles.optionName} numberOfLines={1}>
-              {candidate.name}
-            </Text>
-            <View style={styles.spacer} />
-            <Text style={styles.note}>{candidate.department}</Text>
-          </TouchableOpacity>
-        ))}
+        {members.map(renderCandidate)}
+
+        {others.length > 0 && (
+          <View style={styles.group}>
+            <TouchableOpacity
+              style={styles.othersToggle}
+              onPress={() => setShowOthers((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showOthers }}
+            >
+              <Text style={styles.othersText}>
+                Other staff ({others.length}) {showOthers ? '⌄' : '›'}
+              </Text>
+            </TouchableOpacity>
+            {showOthers && others.map(renderCandidate)}
+          </View>
+        )}
 
         <TouchableOpacity
           style={styles.cancel}
@@ -393,8 +428,6 @@ function EditMode({
         )}
       </View>
 
-      <Text style={styles.label}>Department</Text>
-      <DepartmentToggle value={department} onChange={setDepartment} />
 
       <TouchableOpacity
         style={[styles.primary, (!dirty || !validTimes) && styles.disabled]}
@@ -407,21 +440,6 @@ function EditMode({
       >
         <Text style={styles.primaryText}>Save changes</Text>
       </TouchableOpacity>
-
-      {!hasOtherService && employee && (
-        <TouchableOpacity
-          style={styles.secondary}
-          onPress={() => {
-            void onAssign(employee, assignment.date, otherService);
-            onClose();
-          }}
-          accessibilityRole="button"
-        >
-          <Text style={styles.secondaryText}>
-            + Add {otherService} too
-          </Text>
-        </TouchableOpacity>
-      )}
 
       {confirmingRemove ? (
         <View style={styles.confirm}>
@@ -518,6 +536,8 @@ const styles = StyleSheet.create({
   segmentText: { fontSize: 15, fontWeight: '600', color: '#888' },
   segmentTextSelected: { color: '#111' },
   group: { paddingTop: 10 },
+  othersToggle: { minHeight: 48, justifyContent: 'center' },
+  othersText: { fontSize: 15, fontWeight: '600', color: '#888' },
   groupLabel: {
     fontSize: 12,
     fontWeight: '700',
@@ -541,7 +561,6 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   muted: { fontSize: 15, color: '#999', paddingVertical: 8 },
   times: { gap: 10, paddingTop: 12 },
-  label: { fontSize: 14, fontWeight: '600', color: '#666', marginTop: 12 },
   link: { paddingVertical: 6 },
   linkText: { fontSize: 14, color: '#208AEF' },
   error: { color: '#C0261C', fontSize: 14 },
@@ -555,16 +574,6 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   disabled: { opacity: 0.5 },
-  secondary: {
-    height: 52,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#208AEF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-  },
-  secondaryText: { color: '#208AEF', fontSize: 16, fontWeight: '600' },
   confirm: {
     backgroundColor: '#FFF4E5',
     borderRadius: 10,
