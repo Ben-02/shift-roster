@@ -124,7 +124,8 @@ function AddMode({
 
   const template = serviceTemplate(listService, date);
 
-  function renderOption(option: AssignOption) {
+  /** `listed` = drawn in a department group rather than under Other staff. */
+  function renderOption(option: AssignOption, listed: boolean) {
     const wholeDay = addTo === 'whole-day';
     const onBoth =
       wholeDay &&
@@ -141,8 +142,9 @@ function AddMode({
           : option.onOtherService
             ? `on ${listService === 'lunch' ? 'dinner' : 'lunch'}`
             : '';
-    // A non-member lifted into the list is covering; say so.
-    const note = [option.isCover && ticked ? 'cover' : '', status]
+    // A non-member lifted into the groups is covering today; say so. Under
+    // Other staff everyone is a non-member, so it would only be noise there.
+    const note = [option.isCover && listed ? 'cover' : '', status]
       .filter(Boolean)
       .join(' · ');
 
@@ -219,7 +221,7 @@ function AddMode({
               No {group.department} staff at {branchNames[branchId] ?? 'this branch'}.
             </Text>
           )}
-          {group.options.map(renderOption)}
+          {group.options.map((o) => renderOption(o, true))}
         </View>
       ))}
 
@@ -229,13 +231,13 @@ function AddMode({
             style={styles.othersToggle}
             onPress={() => setShowOthers((v) => !v)}
             accessibilityRole="button"
-            accessibilityState={{ expanded: showOthers }}
+            aria-expanded={showOthers}
           >
             <Text style={styles.othersText}>
               Other staff ({others.length}) {showOthers ? '⌄' : '›'}
             </Text>
           </TouchableOpacity>
-          {showOthers && others.map(renderOption)}
+          {showOthers && others.map((o) => renderOption(o, false))}
         </View>
       )}
 
@@ -359,7 +361,7 @@ function EditMode({
               style={styles.othersToggle}
               onPress={() => setShowOthers((v) => !v)}
               accessibilityRole="button"
-              accessibilityState={{ expanded: showOthers }}
+              aria-expanded={showOthers}
             >
               <Text style={styles.othersText}>
                 Other staff ({others.length}) {showOthers ? '⌄' : '›'}

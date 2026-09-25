@@ -177,7 +177,11 @@ export function EmployeeFormSheet({
                     onPress={() => toggleBranch(branch.id)}
                     disabled={busy || isLast}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked, disabled: busy || isLast }}
+                    // aria-* rather than accessibilityState: react-native-web
+                    // drops `checked` from the latter, and the web build is
+                    // the iOS channel.
+                    aria-checked={checked}
+                    aria-disabled={busy || isLast}
                     accessibilityLabel={branch.name}
                   >
                     <Text style={[styles.box, checked && styles.boxChecked]}>
