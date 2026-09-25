@@ -9,11 +9,26 @@ const HILLSIDE = 'branch-hillside';
 const SOURCE = '2026-09-07';
 const TARGET = '2026-09-14';
 
+function emp(
+  id: string,
+  name: string,
+  department: Employee['department'],
+  active = true,
+  branchIds = [RIVERSIDE],
+): Employee {
+  return { id, name, department, active, branchIds, hasShifts: true };
+}
+
 const staff: Employee[] = [
-  { id: 'e-ben', name: 'Ben', department: 'FOH', active: true },
-  { id: 'e-mei', name: 'Mei', department: 'FOH', active: true },
-  { id: 'e-ken', name: 'Kenji', department: 'BOH', active: true },
-  { id: 'e-zar', name: 'Zara', department: 'FOH', active: false },
+  emp('e-ben', 'Ben', 'FOH'),
+  emp('e-mei', 'Mei', 'FOH'),
+  emp('e-ken', 'Kenji', 'BOH'),
+  emp('e-zar', 'Zara', 'FOH', false),
+  // Hillside only — covered at Riverside last week, not on Riverside's staff list.
+  emp('e-lin', 'Lin', 'FOH', true, [HILLSIDE]),
+  emp('e-ivy', 'Ivy', 'BOH', true, [HILLSIDE]),
+  // Deactivated AND not at Riverside: reported as deactivated, once.
+  emp('e-old', 'Oda', 'FOH', false, [HILLSIDE]),
 ];
 
 function mk(partial: Partial<Assignment> & Pick<Assignment, 'id'>): Assignment {
@@ -59,19 +74,27 @@ describe('copyWeekPlan — the happy path', () => {
     expect(isEmptyPlan(result)).toBe(false);
   });
 
-  it('carries times and department verbatim, including hand-edited ones', () => {
-    const result = plan([
-      mk({ id: 'a1', startTime: '11:30', endTime: '14:00', department: 'BOH' }),
-    ]);
+  it('carries hand-edited times verbatim', () => {
+    const result = plan([mk({ id: 'a1', startTime: '11:30', endTime: '14:00' })]);
     expect(result.rows[0]).toEqual({
       branchId: RIVERSIDE,
       employeeId: 'e-ben',
       date: '2026-09-15',
       service: 'lunch',
-      department: 'BOH',
+      department: 'FOH',
       startTime: '11:30',
       endTime: '14:00',
     });
+  });
+
+  it('takes the employee’s CURRENT default department, not last week’s row', () => {
+    // Last week's row says BOH (an old override, or a default since changed);
+    // Ben's default is FOH, so the new row is FOH.
+    const result = plan([mk({ id: 'a1', department: 'BOH' })]);
+    expect(result.rows[0].department).toBe('FOH');
+
+    const ken = plan([mk({ id: 'a2', employeeId: 'e-ken', department: 'FOH' })]);
+    expect(ken.rows[0].department).toBe('BOH');
   });
 
   it('orders rows Mon→Sun, lunch before dinner', () => {
@@ -195,6 +218,42 @@ describe('copyWeekPlan — skips', () => {
     expect(result.inactiveNames).toEqual(['Unknown staff']);
   });
 
+  it('skips staff not on this branch’s list — cover shifts included — and names them', () => {
+    const result = plan([
+      mk({ id: 'a1', employeeId: 'e-lin' }),
+      mk({ id: 'a2', employeeId: 'e-lin', service: 'dinner', startTime: '17:00', endTime: '20:30' }),
+      mk({ id: 'a3', employeeId: 'e-ivy' }),
+      mk({ id: 'a4', employeeId: 'e-ben' }),
+    ]);
+    expect(result.rows.map((r) => r.employeeId)).toEqual(['e-ben']);
+    expect(result.skippedNotMember).toBe(3);
+    expect(result.notMemberNames).toEqual(['Ivy', 'Lin']);
+    expect(result.skippedInactive).toBe(0);
+  });
+
+  it('copies a member of both branches', () => {
+    const both = [...staff, emp('e-dua', 'Dua', 'FOH', true, [HILLSIDE, RIVERSIDE])];
+    const result = copyWeekPlan({
+      branchId: RIVERSIDE,
+      sourceWeekStart: SOURCE,
+      targetWeekStart: TARGET,
+      sourceAssignments: [mk({ id: 'a1', employeeId: 'e-dua' })],
+      targetAssignments: [],
+      targetOverrides: [],
+      employees: both,
+    });
+    expect(result.rows).toHaveLength(1);
+    expect(result.skippedNotMember).toBe(0);
+  });
+
+  it('reports someone deactivated AND off the list as deactivated only', () => {
+    const result = plan([mk({ id: 'a1', employeeId: 'e-old' })]);
+    expect(result.skippedInactive).toBe(1);
+    expect(result.inactiveNames).toEqual(['Oda']);
+    expect(result.skippedNotMember).toBe(0);
+    expect(result.notMemberNames).toEqual([]);
+  });
+
   it('reports every skip reason together for the summary sheet', () => {
     const result = plan(
       [
@@ -202,13 +261,15 @@ describe('copyWeekPlan — skips', () => {
         mk({ id: 'a2', employeeId: 'e-zar' }), // deactivated
         mk({ id: 'a3', employeeId: 'e-ben' }), // duplicate of existing
         mk({ id: 'a4', employeeId: 'e-mei' }), // copies
+        mk({ id: 'a5', employeeId: 'e-lin' }), // not on Riverside's list
       ],
       [mk({ id: 'x1', employeeId: 'e-ben', date: '2026-09-15' })],
     );
-    expect(result.sourceCount).toBe(4);
+    expect(result.sourceCount).toBe(5);
     expect(result.rows).toHaveLength(1);
     expect(result.skippedClosed).toBe(1);
     expect(result.skippedInactive).toBe(1);
+    expect(result.skippedNotMember).toBe(1);
     expect(result.skippedDuplicate).toBe(1);
   });
 });

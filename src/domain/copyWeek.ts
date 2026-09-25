@@ -17,12 +17,15 @@ import { addDays, weekdayIndex, weekStart } from './week';
  * state: the target week's own day state governs, so a public holiday closed
  * last week doesn't close this week and vice versa.
  *
- * Rows land on the same weekday of the target week. Three things are skipped,
+ * Rows land on the same weekday of the target week. Four things are skipped,
  * and each is reported so the summary sheet can say exactly what happened
- * before anything is written:
+ * before anything is written. Checked in this order, so each row is reported
+ * under one reason only:
  *   1. days closed in the TARGET week
- *   2. rows that would duplicate an existing assignment
- *   3. staff deactivated (or removed) since
+ *   2. staff deactivated (or removed) since
+ *   3. staff not on this branch's staff list — including someone who only
+ *      covered here last week, which is intended (ruling 2026-09-26)
+ *   4. rows that would duplicate an existing assignment
  *
  * Pay-affecting, so it is pure and unit tested.
  */
@@ -54,12 +57,21 @@ export interface CopyWeekPlan {
   skippedInactive: number;
   /** Deactivated/unknown staff that were skipped, de-duplicated, sorted. */
   inactiveNames: string[];
+  skippedNotMember: number;
+  /** Active staff not on this branch's list, de-duplicated, sorted. */
+  notMemberNames: string[];
 }
 
 const SERVICE_ORDER: Record<Service, number> = { lunch: 0, dinner: 1 };
 
 function key(employeeId: string, date: ISODate, service: Service): string {
   return `${employeeId}|${date}|${service}`;
+}
+
+function sortNames(names: Set<string>): string[] {
+  return [...names].sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base' }),
+  );
 }
 
 export function copyWeekPlan(input: CopyWeekInput): CopyWeekPlan {
@@ -101,7 +113,9 @@ export function copyWeekPlan(input: CopyWeekInput): CopyWeekPlan {
   const rows: AssignmentDraft[] = [];
   const closedDates = new Set<ISODate>();
   const inactiveNames = new Set<string>();
+  const notMemberNames = new Set<string>();
   let skippedClosed = 0;
+  let skippedNotMember = 0;
   let skippedDuplicate = 0;
   let skippedInactive = 0;
 
@@ -121,6 +135,12 @@ export function copyWeekPlan(input: CopyWeekInput): CopyWeekPlan {
       continue;
     }
 
+    if (!employee.branchIds.includes(branchId)) {
+      skippedNotMember += 1;
+      notMemberNames.add(employee.name);
+      continue;
+    }
+
     const k = key(a.employeeId, date, a.service);
     if (taken.has(k)) {
       skippedDuplicate += 1;
@@ -130,14 +150,14 @@ export function copyWeekPlan(input: CopyWeekInput): CopyWeekPlan {
 
     // Times carry over verbatim: the row lands on the SAME weekday, so a
     // weekend lunch stays a weekend lunch and any hand-edited time is
-    // deliberate. Department carries over too — it may have been overridden
-    // on the original row.
+    // deliberate. Department does NOT: a new row always takes the employee's
+    // current default (ruling 2026-09-26), whatever last week's row says.
     rows.push({
       branchId,
       employeeId: a.employeeId,
       date,
       service: a.service,
-      department: a.department,
+      department: employee.department,
       startTime: a.startTime,
       endTime: a.endTime,
     });
@@ -150,9 +170,9 @@ export function copyWeekPlan(input: CopyWeekInput): CopyWeekPlan {
     closedDates: [...closedDates].sort(),
     skippedDuplicate,
     skippedInactive,
-    inactiveNames: [...inactiveNames].sort((a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: 'base' }),
-    ),
+    inactiveNames: sortNames(inactiveNames),
+    skippedNotMember,
+    notMemberNames: sortNames(notMemberNames),
   };
 }
 

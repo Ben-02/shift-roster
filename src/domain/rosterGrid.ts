@@ -1,4 +1,4 @@
-import { compareEmployees } from './employees';
+import { sortEmployees, splitByMembership } from './employees';
 import { formatDayHeading, weekdayLabel } from './format';
 import { isDayOpen } from './schedule';
 import { serviceTemplate, type ServiceTemplate } from './serviceTemplates';
@@ -213,11 +213,23 @@ export interface AssignOption {
   onOtherService: boolean;
   /** Already on this date+service at another branch. */
   clashBranchName: string | null;
+  /** Not on this branch's staff list — rostered here as cover. */
+  isCover: boolean;
 }
 
 export interface AssignGroup {
   department: Department;
   options: AssignOption[];
+}
+
+/**
+ * The assign sheet's list: this branch's staff grouped FOH/BOH, then everyone
+ * else, which the sheet keeps collapsed under "Other staff" for emergency
+ * cover (CLAUDE.md ruling 2026-09-26).
+ */
+export interface AssignPicker {
+  groups: AssignGroup[];
+  others: AssignOption[];
 }
 
 export interface AssignOptionsInput {
@@ -233,60 +245,78 @@ export interface AssignOptionsInput {
 }
 
 /**
- * Active staff for the assign sheet, grouped FOH/BOH with the tapped
- * department first, annotated with everything the manager would otherwise have
- * to scroll away to find out.
+ * Active staff for the assign sheet, annotated with everything the manager
+ * would otherwise have to scroll away to find out.
+ *
+ * This branch's members come first, grouped FOH/BOH with the tapped
+ * department first. Non-members go to `others` — EXCEPT anyone already
+ * rostered at this branch on this day: they are covering, and are lifted into
+ * their department's group so their tick is never hidden inside a collapsed
+ * section where it could not be undone.
  */
-export function buildAssignGroups(input: AssignOptionsInput): AssignGroup[] {
+export function buildAssignPicker(input: AssignOptionsInput): AssignPicker {
   const { branchId, date, service, assignments, employees } = input;
   const branchNames = input.branchNames ?? {};
   const otherService: Service = service === 'lunch' ? 'dinner' : 'lunch';
 
   const onDay = assignments.filter((a) => a.date === date);
+  const hereToday = new Set(
+    onDay.filter((a) => a.branchId === branchId).map((a) => a.employeeId),
+  );
+
+  const toOption = (employee: Employee): AssignOption => {
+    const here = onDay.find(
+      (a) =>
+        a.branchId === branchId &&
+        a.service === service &&
+        a.employeeId === employee.id,
+    );
+    const clash = onDay.find(
+      (a) =>
+        a.branchId !== branchId &&
+        a.service === service &&
+        a.employeeId === employee.id,
+    );
+    return {
+      employee,
+      assignmentId: here ? here.id : null,
+      onOtherService: onDay.some(
+        (a) =>
+          a.branchId === branchId &&
+          a.service === otherService &&
+          a.employeeId === employee.id,
+      ),
+      clashBranchName: clash
+        ? (branchNames[clash.branchId] ?? 'another branch')
+        : null,
+      isCover: !employee.branchIds.includes(branchId),
+    };
+  };
+
+  const { members, others } = splitByMembership(employees, branchId);
+  const covering = others.filter((e) => hereToday.has(e.id));
+  const listed = sortEmployees([...members, ...covering]);
 
   const departments =
     input.preferredDepartment === 'BOH'
       ? (['BOH', 'FOH'] as const)
       : (['FOH', 'BOH'] as const);
 
-  return departments.map((department) => ({
-    department,
-    options: employees
-      .filter((e) => e.active && e.department === department)
-      .sort(compareEmployees)
-      .map((employee) => {
-        const here = onDay.find(
-          (a) =>
-            a.branchId === branchId &&
-            a.service === service &&
-            a.employeeId === employee.id,
-        );
-        const clash = onDay.find(
-          (a) =>
-            a.branchId !== branchId &&
-            a.service === service &&
-            a.employeeId === employee.id,
-        );
-        return {
-          employee,
-          assignmentId: here ? here.id : null,
-          onOtherService: onDay.some(
-            (a) =>
-              a.branchId === branchId &&
-              a.service === otherService &&
-              a.employeeId === employee.id,
-          ),
-          clashBranchName: clash
-            ? (branchNames[clash.branchId] ?? 'another branch')
-            : null,
-        };
-      }),
-  }));
+  return {
+    groups: departments.map((department) => ({
+      department,
+      options: listed
+        .filter((e) => e.department === department)
+        .map(toOption),
+    })),
+    others: others.filter((e) => !hereToday.has(e.id)).map(toOption),
+  };
 }
 
 /**
  * A new assignment for one employee on one service, with the service's
- * template times and the employee's own department (overridable afterwards).
+ * template times and the employee's own default department — always, since
+ * department is not edited per shift (CLAUDE.md ruling 2026-09-26).
  */
 export function newAssignmentDraft(
   branchId: string,

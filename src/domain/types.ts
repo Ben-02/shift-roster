@@ -22,6 +22,18 @@ export interface Employee {
   name: string;
   department: Department;
   active: boolean;
+  /**
+   * The branches this person is on the staff list of (employee_branches).
+   * Decides whose Staff list and picker they appear in first — it is not a
+   * permission: anyone active can be rostered anywhere as cover. Kept when
+   * they are deactivated, so Reactivate restores them as they were.
+   */
+  branchIds: string[];
+  /**
+   * Has ever been on an assignment. Only someone who never has can be deleted
+   * (CLAUDE.md ruling 2026-09-26); the server enforces the same line.
+   */
+  hasShifts: boolean;
 }
 
 /**
@@ -45,7 +57,7 @@ export interface Assignment {
  * repositories accept. Lives here so the View layer can type its props without
  * importing anything from src/services.
  */
-export type EmployeeDraft = Pick<Employee, 'name' | 'department'>;
+export type EmployeeDraft = Pick<Employee, 'name' | 'department' | 'branchIds'>;
 
 /** A day_overrides row: an explicit open/closed decision for one branch+date. */
 export interface DayOverride {
@@ -77,7 +89,11 @@ export interface WeekLock {
  */
 export type AssignmentDraft = Omit<Assignment, 'id'>;
 
-/** The fields the assignment editor can change on an existing row. */
+/**
+ * The fields the assignment editor can change on an existing row. Department
+ * is never edited on its own — it only changes along with the employee on a
+ * Replace, to the new person's default (CLAUDE.md ruling 2026-09-26).
+ */
 export type AssignmentPatch = Partial<
   Pick<Assignment, 'employeeId' | 'department' | 'startTime' | 'endTime'>
 >;
