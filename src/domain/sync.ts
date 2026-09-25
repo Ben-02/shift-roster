@@ -1,5 +1,11 @@
 import { isTempId } from './rosterGrid';
-import type { Assignment, DayOverride, ISODate, WeekLock } from './types';
+import type {
+  Assignment,
+  DayNote,
+  DayOverride,
+  ISODate,
+  WeekLock,
+} from './types';
 import { isInWeek } from './week';
 
 /**
@@ -21,6 +27,10 @@ export type RowChange<Row, Key> =
 export type AssignmentChange = RowChange<Assignment, { id: string }>;
 export type DayOverrideChange = RowChange<
   DayOverride,
+  { branchId: string; date: ISODate }
+>;
+export type DayNoteChange = RowChange<
+  DayNote,
   { branchId: string; date: ISODate }
 >;
 export type WeekLockChange = RowChange<
@@ -73,15 +83,20 @@ export function applyAssignmentChange(
   return rest.map((a) => (a.id === row.id ? row : a));
 }
 
-/** Day overrides are held for one branch and one week. */
-export function applyDayOverrideChange(
-  rows: DayOverride[],
-  change: DayOverrideChange,
+/** A row keyed by (branch, date) — day overrides and day notes. */
+type DayKeyed = { branchId: string; date: ISODate };
+
+/**
+ * Day-keyed rows are held for one branch and one week. A change to a row
+ * outside that scope only ever removes it.
+ */
+function applyDayKeyedChange<Row extends DayKeyed>(
+  rows: Row[],
+  change: RowChange<Row, DayKeyed>,
   scope: WeekScope,
-): DayOverride[] {
+): Row[] {
   const key = change.kind === 'upsert' ? change.row : change.key;
-  const matches = (o: DayOverride) =>
-    o.branchId === key.branchId && o.date === key.date;
+  const matches = (o: Row) => o.branchId === key.branchId && o.date === key.date;
   const index = rows.findIndex(matches);
   const keep =
     change.kind === 'upsert' &&
@@ -91,6 +106,27 @@ export function applyDayOverrideChange(
   if (!keep) return index === -1 ? rows : rows.filter((o) => !matches(o));
   if (index === -1) return [...rows, change.row];
   return rows.map((o, i) => (i === index ? change.row : o));
+}
+
+/** Day overrides are held for one branch and one week. */
+export function applyDayOverrideChange(
+  rows: DayOverride[],
+  change: DayOverrideChange,
+  scope: WeekScope,
+): DayOverride[] {
+  return applyDayKeyedChange(rows, change, scope);
+}
+
+/**
+ * Day notes (M5.6) are held for one branch and one week. Clearing a note
+ * deletes its row, so a delete event is how a cleared note arrives.
+ */
+export function applyDayNoteChange(
+  rows: DayNote[],
+  change: DayNoteChange,
+  scope: WeekScope,
+): DayNote[] {
+  return applyDayKeyedChange(rows, change, scope);
 }
 
 /** At most one lock row is held: the displayed branch's, for the displayed week. */

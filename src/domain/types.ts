@@ -49,6 +49,11 @@ export interface Assignment {
   department: Department;
   startTime: ClockTime;
   endTime: ClockTime;
+  /**
+   * Shift note (M5.6) — a role like "cashier", or a short instruction for
+   * this one shift. Never carried by copy-last-week; kept by Replace, since
+   * it belongs to the shift rather than the person.
+   */
   notes?: string | null;
 }
 
@@ -65,6 +70,16 @@ export interface DayOverride {
   date: ISODate;
   /** Overrides the default rule (Monday closed, Tue–Sun open). */
   isOpen: boolean;
+}
+
+/**
+ * A day_notes row (M5.6): one note per branch per date, for everyone working
+ * that day. Clearing a note deletes the row, so `note` is never blank.
+ */
+export interface DayNote {
+  branchId: string;
+  date: ISODate;
+  note: string;
 }
 
 /** A week_locks row. `weekStart` is always the Monday of the pay week. */
@@ -92,8 +107,9 @@ export type AssignmentDraft = Omit<Assignment, 'id'>;
 /**
  * The fields the assignment editor can change on an existing row. Department
  * is never edited on its own — it only changes along with the employee on a
- * Replace, to the new person's default (CLAUDE.md ruling 2026-09-26).
+ * Replace, to the new person's default (CLAUDE.md ruling 2026-09-26). A
+ * Replace leaves `notes` alone, so the note stays with the shift.
  */
 export type AssignmentPatch = Partial<
-  Pick<Assignment, 'employeeId' | 'department' | 'startTime' | 'endTime'>
+  Pick<Assignment, 'employeeId' | 'department' | 'startTime' | 'endTime' | 'notes'>
 >;

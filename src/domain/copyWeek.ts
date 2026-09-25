@@ -27,6 +27,9 @@ import { addDays, weekdayIndex, weekStart } from './week';
  *      covered here last week, which is intended (ruling 2026-09-26)
  *   4. rows that would duplicate an existing assignment
  *
+ * It copies assignments only: never day overrides, never day notes, never
+ * shift notes (M5.6).
+ *
  * Pay-affecting, so it is pure and unit tested.
  */
 
@@ -152,6 +155,8 @@ export function copyWeekPlan(input: CopyWeekInput): CopyWeekPlan {
     // weekend lunch stays a weekend lunch and any hand-edited time is
     // deliberate. Department does NOT: a new row always takes the employee's
     // current default (ruling 2026-09-26), whatever last week's row says.
+    // Nor do shift notes: neither kind of note is carried by copy-last-week
+    // (ruling 2026-09-26), so the draft has no `notes` at all.
     rows.push({
       branchId,
       employeeId: a.employeeId,
