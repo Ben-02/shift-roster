@@ -275,6 +275,9 @@ export function useHoursReport(
         // Hours don't move when a day opens or closes — only when the shifts
         // on it do, which arrives as its own assignment change.
       },
+      onDayNote: () => {
+        // Notes never appear in the hours report (ruling 2026-09-26).
+      },
       onWeekLock: (change) => {
         noteChange();
         setLock((prev) => applyWeekLockChange(prev, change, scopeRef.current));

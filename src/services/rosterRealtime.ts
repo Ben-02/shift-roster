@@ -5,19 +5,21 @@ import type {
 
 import type {
   AssignmentChange,
+  DayNoteChange,
   DayOverrideChange,
   RowChange,
   WeekLockChange,
 } from '@/domain';
 
 import { toAssignment, type AssignmentRow } from './assignmentsRepo';
+import { toDayNote, type DayNoteRow } from './dayNotesRepo';
 import { toDayOverride, type DayOverrideRow } from './dayOverridesRepo';
 import { supabase } from './supabase';
 import { toWeekLock, type WeekLockRow } from './weekLocksRepo';
 
 /**
- * Live sync (M4): one Realtime channel carrying row changes for the three
- * tables the roster draws from. Each change is mapped to the domain's
+ * Live sync (M4): one Realtime channel carrying row changes for the four
+ * tables the roster draws from (day_notes joined in M5.6). Each change is mapped to the domain's
  * RowChange before it leaves this layer, so the hook never sees a Supabase
  * payload.
  *
@@ -44,6 +46,7 @@ export type SyncStatus = 'connecting' | 'live' | 'offline';
 export interface RosterChangeHandlers {
   onAssignment: (change: AssignmentChange) => void;
   onDayOverride: (change: DayOverrideChange) => void;
+  onDayNote: (change: DayNoteChange) => void;
   onWeekLock: (change: WeekLockChange) => void;
   onStatus: (status: SyncStatus) => void;
 }
@@ -93,6 +96,18 @@ export function subscribeRosterChanges(
       (payload) => {
         handlers.onDayOverride(
           toChange(payload, toDayOverride, (old) => ({
+            branchId: old.branch_id ?? '',
+            date: old.date ?? '',
+          })),
+        );
+      },
+    )
+    .on<DayNoteRow>(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'day_notes' },
+      (payload) => {
+        handlers.onDayNote(
+          toChange(payload, toDayNote, (old) => ({
             branchId: old.branch_id ?? '',
             date: old.date ?? '',
           })),
