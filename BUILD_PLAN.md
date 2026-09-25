@@ -27,6 +27,19 @@ create table employees (
   created_at timestamptz not null default now()
 );
 
+-- Per-branch staff lists (M5.5, migration 0011). Membership decides whose
+-- staff list and picker an employee appears in first; it is not a permission.
+-- An active employee always has at least one row (deferred constraint trigger).
+-- Surrogate id so audit_log gets a meaningful row_id.
+create table employee_branches (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references employees on delete cascade,
+  branch_id uuid not null references branches,
+  updated_by uuid references profiles,
+  updated_at timestamptz not null default now(),
+  unique (employee_id, branch_id)
+);
+
 -- Day open/closed overrides. Absence of a row = default rule:
 -- Monday closed, Tue–Sun open.
 create table day_overrides (
@@ -100,7 +113,9 @@ Never sum across branches.
 
 RLS: enable on every table; policy = any authenticated user has full
 select/insert/update/delete. Deletes on `assignments` allowed (removing someone
-from a shift); deletes on `employees` NOT allowed (deactivate instead).
+from a shift); deletes on `employees` allowed ONLY for an inactive employee
+with no assignments (M5.5, migration 0012) — anyone with history is
+deactivate-only, and the assignments foreign key backs the policy up.
 Enforce week-lock server-side: reject writes to `assignments` AND to
 `day_overrides` whose (branch, week) has an active lock (via trigger or RLS
 policy), so the lock can't be bypassed by a buggy client. Day state decides
@@ -120,23 +135,30 @@ unlocked.
    understaffed badge (<2 people on a service) · "Copy last week" button — a
    **MERGE, never a replace**: inserts the previous week's assignments for this
    branch onto the same weekdays, skipping days closed in the target week,
-   duplicates, and deactivated staff, and never deleting or overwriting an
+   duplicates, deactivated staff and staff not on this branch's staff list,
+   taking each employee's current default department, and never deleting or overwriting an
    existing row; a summary sheet shows what will be added and what was skipped
    before committing · lock indicator if week finalized.
 3. **Assignment sheet** (modal/sheet, two modes). *Add* — from an empty `+`
    slot: an "Add to" segment (Lunch / Dinner / Whole day) above an employee
-   tap-list (active only, tapped department first); tapping a name assigns
+   tap-list (active only; this branch's staff, tapped department first, then a
+   collapsed "Other staff" section for cover); tapping a name assigns
    immediately with template times and the employee's default department, and
    the sheet stays open so a service fills at one tap per person ("Whole day"
    creates the lunch + dinner rows together). *Edit* — from a chip: start/end
-   steppers snapped to 30 min · department toggle · "Replace" (swap employee,
-   keep times) · "Add dinner too" · remove.
+   steppers snapped to 30 min · "Replace" (swap employee, keep times, take the
+   new person's department; same members-first list) · remove. No department
+   toggle and no "Add dinner too" (M5.5).
 4. **Hours report** — branch picker + week picker · table: employee → total
    hours (sum of that branch's assignments only) · per-assignment breakdown on
    tap · "Finalize week" button (locks; unlock behind a confirm dialog) ·
    unlocked-week banner so it's obvious when viewing unfinalized numbers.
-5. **Staff** — list with FOH/BOH grouping · add employee (name + department) ·
-   edit · deactivate/reactivate.
+5. **Staff** — one branch's staff (branch switcher, opens on the roster's
+   branch) with FOH/BOH grouping · add employee (name + department + branch
+   checkboxes, current branch ticked) · edit, including remove from branch ·
+   deactivate · muted "Deactivated staff (N) ›" link at the bottom.
+5a. **Deactivated staff** (M5.5) — both branches · name, department, former
+   branches · Reactivate on every row · Delete only for staff never rostered.
 6. **Settings** — account, sign out. Nothing else in v1.
 
 ## 3. Milestones (build in this order, each one shippable)
@@ -157,6 +179,11 @@ unlocked.
   Last-write-wins at row level is acceptable; just refetch/patch on events.
 - **M5 — Hours + finalize.** Screen 4: per-branch weekly totals, breakdown,
   finalize/unlock with server-side enforcement.
+- **M5.5 — Adjustments.** Per-branch staff membership (`employee_branches`),
+  members-first pickers with "Other staff" for cover, copy-week skips
+  non-members; department always from the employee's default (edit-sheet
+  toggle and "Add … too" removed); delete for never-rostered staff; the
+  Deactivated staff screen.
 - **M6 — Ship + parallel run.** Android APK build; web build auto-deployed from
   `main` via GitHub Actions to GitHub Pages or Vercel (managers add to home
   screen on iOS). Then run alongside the physical book for TWO full

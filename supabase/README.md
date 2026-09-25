@@ -33,6 +33,8 @@ supabase/migrations/0007_day_lock_enforcement.sql
 supabase/migrations/0008_audit_payload_fix.sql
 supabase/migrations/0009_realtime_publication.sql
 supabase/migrations/0010_week_lock_metadata.sql
+supabase/migrations/0011_employee_branches.sql
+supabase/migrations/0012_employee_delete.sql
 supabase/seed.sql
 ```
 
@@ -61,7 +63,8 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
 - **0003** — server-side week-lock enforcement: rejects any assignment
   insert/update/delete inside a locked (branch, week).
 - **0004** — RLS. Authenticated managers get full access, except: `employees`
-  can't be deleted, and `audit_log` is append-only (no client writes).
+  can't be deleted (relaxed by 0012), and `audit_log` is append-only (no
+  client writes).
 - **0005** — auto-creates a `profiles` row on new auth user.
 - **0006** — `close_day(branch, date)`: deletes that day's assignments and
   writes the `day_overrides` row in one transaction, so closing a day that has
@@ -84,3 +87,15 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
   default — a re-finalized week kept the first lock's timestamp. Unlike the
   `updated_by` touch, this re-stamps on every write (including an upsert's ON
   CONFLICT path), because the point is who performed *this* lock or unlock.
+- **0011** — per-branch staff membership. `employee_branches` (backfilled so
+  every existing employee is on both branches), with the touch and audit
+  triggers and RLS. `save_employee(id, name, department, branch_ids)` adds or
+  edits an employee and sets their branches in one transaction. Deferred
+  constraint triggers keep every ACTIVE employee on at least one branch; the
+  check row-locks the employee, so two managers unticking different branches
+  at the same moment cannot both succeed. Not in the realtime publication
+  (same as `employees`).
+- **0012** — lets an employee be deleted only when they are inactive and have
+  never had an assignment (RLS delete policy; the assignments FK is the
+  backstop). A refused delete is silently zero rows, not an error — the app
+  checks for that. Their `employee_branches` rows cascade, each audited.

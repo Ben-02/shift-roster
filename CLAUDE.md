@@ -48,8 +48,13 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
   is unpaid and must never be counted. There are no other break deductions —
   services are paid start-to-end. No `break_minutes` field.
 - Departments: **FOH** and **BOH**. Each employee has a default department; each
-  assignment stores a department (prefilled from the employee, overridable).
+  assignment stores a department, which is **always the employee's default at
+  the moment the row is written** — on add, on Replace (the new person's
+  default) and on copy-last-week (the employee's *current* default). There is
+  no per-shift department control. Changing an employee's default leaves
+  existing assignments untouched. The `department` column stays.
   Same time templates for both. BOH sections may be empty — that is normal.
+  (Ruling: 2026-09-26.)
 - Staffing warning: flag any service with fewer than 2 people total (soft warning
   badge, never blocking).
 - Employees can work at **both branches**, including in the same week. Hours
@@ -67,7 +72,29 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
   (Ruling: 2026-09-22.)
 - Replacing a staff member on a shift = simple reassignment (edit the row).
   No absence statuses, no swap workflow.
-- Employees are **deactivated, never deleted** (hidden from pickers, history kept).
+- **Delete an employee only if they have no assignments; otherwise deactivate.**
+  Delete is offered only for deactivated staff who were never rostered, and
+  only on the Deactivated staff screen. The server enforces the same line: an
+  RLS delete policy (inactive, no assignments) backed by the assignments
+  foreign key. Deactivated staff are hidden from pickers; history is kept.
+  (Ruling: 2026-09-26 — supersedes "deactivated, never deleted".)
+- **Per-branch staff membership** (`employee_branches`). An employee belongs to
+  one or both branches; existing staff were backfilled into both. An **active
+  employee always belongs to at least one branch**, enforced server-side (the
+  form disables the last ticked box and points at Deactivate). Membership
+  decides lists, not permission:
+  - The Staff screen shows one branch's staff (opened on the roster's branch,
+    switchable), with per-branch checkboxes; new staff default to the current
+    branch.
+  - The assign picker (add and Replace) lists this branch's staff first, with
+    a collapsed **"Other staff"** section for emergency cover — covering needs
+    no membership change. Someone already covering that day is lifted into the
+    main list, labelled "cover", so their tick is never hidden.
+  - Deactivating leaves memberships intact; Reactivate restores them as they
+    were.
+  - The hours report is unaffected: it reports every assignment at the branch
+    regardless of current membership.
+  (Ruling: 2026-09-26.)
 - Roster building usually happens Sunday night for the next week. A
   **"copy last week"** action per branch is a first-class feature.
 - **Closing a day that has assignments is never blocked.** Closing shows an
@@ -80,7 +107,11 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
   the target week; it never deletes or overwrites an existing assignment. Rows
   land on the same weekday of the target week, skipping (a) days closed in the
   **target** week, (b) rows that would duplicate an existing assignment (same
-  employee + date + service), and (c) staff deactivated since. It copies
+  employee + date + service), (c) staff deactivated since, and (d) staff not on
+  the branch's staff list — including someone who only covered there last
+  week, which is intended; the summary names them ("not on Riverside's staff list
+  (Amy, Bo)"). Copied rows take the employee's current default department
+  (ruling 2026-09-26). It copies
   **assignments only** — never the source week's open/closed overrides; the
   target week's own day state always governs. A summary sheet states exactly
   what will be added, and what is skipped and why, before anything is written.
@@ -133,6 +164,21 @@ MVVM-style layered architecture. Respect the layer boundaries strictly:
   they deviate from that service's template.** The service header carries the
   standard times, so a bare name reads as "standard shift" and any time text on
   a chip is a real signal. (Ruling: 2026-09-10.)
+- **"Remove from branch", "deactivate" and "delete" are three different
+  actions and their wording must never blur.** Remove from branch = untick a
+  branch in the staff form; the save button itself reads "Save & remove from
+  Riverside" and the note says past shifts at that branch are kept. Deactivate =
+  off every branch's list, memberships and history kept, reversible.
+  Delete = permanent, never-rostered deactivated staff only, confirm says so.
+  (Ruling: 2026-09-26.)
+- **Deactivated staff live on their own screen** (`/deactivated-staff`),
+  reached by a muted "Deactivated staff (N) ›" link at the bottom of Staff. It
+  covers both branches and shows name, department and former branches, with
+  Reactivate on every row and Delete only for those who never had a shift.
+  (Ruling: 2026-09-26.)
+- **The assignment edit sheet** holds times, Replace and Remove — nothing else.
+  No department toggle, no "+ Add lunch/dinner too"; whole day lives in the
+  add sheet. (Ruling: 2026-09-26.)
 - **The roster is the landing screen** (`/roster`) — there is no separate home
   screen. Account and sign-out live in `/settings`; Staff is reached from the
   roster header. (Ruling: 2026-09-10.)
