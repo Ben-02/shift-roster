@@ -1,5 +1,5 @@
 import {
-  buildAssignGroups,
+  buildAssignPicker,
   buildWeekGrid,
   hasCustomTimes,
   isTempId,
@@ -19,12 +19,22 @@ const MONDAY = '2026-09-14';
 const TUE = '2026-09-15';
 const SAT = '2026-09-19';
 
+function emp(
+  id: string,
+  name: string,
+  department: Employee['department'],
+  active = true,
+  branchIds = [RIVERSIDE, HILLSIDE],
+): Employee {
+  return { id, name, department, active, branchIds, hasShifts: true };
+}
+
 const staff: Employee[] = [
-  { id: 'e-ben', name: 'Ben', department: 'FOH', active: true },
-  { id: 'e-mei', name: 'Mei', department: 'FOH', active: true },
-  { id: 'e-amy', name: 'Amy', department: 'FOH', active: true },
-  { id: 'e-ken', name: 'Kenji', department: 'BOH', active: true },
-  { id: 'e-old', name: 'Zara', department: 'FOH', active: false },
+  emp('e-ben', 'Ben', 'FOH'),
+  emp('e-mei', 'Mei', 'FOH'),
+  emp('e-amy', 'Amy', 'FOH'),
+  emp('e-ken', 'Kenji', 'BOH'),
+  emp('e-old', 'Zara', 'FOH', false),
 ];
 
 function mk(partial: Partial<Assignment> & Pick<Assignment, 'id'>): Assignment {
@@ -227,7 +237,7 @@ describe('buildWeekGrid — understaffing and counts', () => {
   });
 });
 
-describe('buildAssignGroups', () => {
+describe('buildAssignPicker', () => {
   const base = {
     branchId: RIVERSIDE,
     date: TUE,
@@ -237,7 +247,7 @@ describe('buildAssignGroups', () => {
   };
 
   it('offers active staff only, sorted by name, tapped department first', () => {
-    const groups = buildAssignGroups({
+    const { groups, others } = buildAssignPicker({
       ...base,
       assignments: [],
       preferredDepartment: 'BOH',
@@ -248,10 +258,11 @@ describe('buildAssignGroups', () => {
       'Ben',
       'Mei',
     ]);
+    expect(others).toEqual([]);
   });
 
   it('marks who is already on this service, so a second tap removes', () => {
-    const groups = buildAssignGroups({
+    const { groups } = buildAssignPicker({
       ...base,
       assignments: [mk({ id: 'a1', employeeId: 'e-ben' })],
     });
@@ -261,7 +272,7 @@ describe('buildAssignGroups', () => {
   });
 
   it('notes who is already on the day’s other service', () => {
-    const groups = buildAssignGroups({
+    const { groups } = buildAssignPicker({
       ...base,
       assignments: [mk({ id: 'a1', employeeId: 'e-mei', service: 'dinner' })],
     });
@@ -271,7 +282,7 @@ describe('buildAssignGroups', () => {
   });
 
   it('notes who is on this service at the other branch', () => {
-    const groups = buildAssignGroups({
+    const { groups } = buildAssignPicker({
       ...base,
       assignments: [mk({ id: 'a1', employeeId: 'e-amy', branchId: HILLSIDE })],
     });
@@ -279,10 +290,58 @@ describe('buildAssignGroups', () => {
     expect(amy.clashBranchName).toBe('Hillside');
     expect(amy.assignmentId).toBe(null);
   });
+
+  describe('membership', () => {
+    const mixed: Employee[] = [
+      emp('e-ben', 'Ben', 'FOH', true, [RIVERSIDE]),
+      emp('e-kit', 'Kit', 'BOH', true, [RIVERSIDE, HILLSIDE]),
+      emp('e-lin', 'Lin', 'FOH', true, [HILLSIDE]),
+      emp('e-ivy', 'Ivy', 'BOH', true, [HILLSIDE]),
+      emp('e-old', 'Oda', 'FOH', false, [HILLSIDE]),
+    ];
+    const pick = (assignments: Assignment[]) =>
+      buildAssignPicker({ ...base, employees: mixed, assignments });
+
+    it('lists this branch’s staff in the groups and everyone else under others', () => {
+      const { groups, others } = pick([]);
+      expect(groups[0].options.map((o) => o.employee.name)).toEqual(['Ben']);
+      expect(groups[1].options.map((o) => o.employee.name)).toEqual(['Kit']);
+      // Sorted, flat, never the deactivated.
+      expect(others.map((o) => o.employee.name)).toEqual(['Ivy', 'Lin']);
+      expect(others.every((o) => o.isCover)).toBe(true);
+      expect(groups.flatMap((g) => g.options).some((o) => o.isCover)).toBe(false);
+    });
+
+    it('lifts someone already covering today into their group, so the tick stays visible', () => {
+      const { groups, others } = pick([mk({ id: 'a1', employeeId: 'e-lin' })]);
+      const lin = groups[0].options.find((o) => o.employee.name === 'Lin')!;
+      expect(lin.isCover).toBe(true);
+      expect(lin.assignmentId).toBe('a1');
+      expect(groups[0].options.map((o) => o.employee.name)).toEqual(['Ben', 'Lin']);
+      expect(others.map((o) => o.employee.name)).toEqual(['Ivy']);
+    });
+
+    it('lifts a cover on the day’s OTHER service too', () => {
+      const { groups } = pick([
+        mk({ id: 'a1', employeeId: 'e-ivy', service: 'dinner' }),
+      ]);
+      const ivy = groups[1].options.find((o) => o.employee.name === 'Ivy')!;
+      expect(ivy.onOtherService).toBe(true);
+      expect(ivy.assignmentId).toBe(null);
+    });
+
+    it('does not lift someone rostered at the OTHER branch', () => {
+      const { others } = pick([
+        mk({ id: 'a1', employeeId: 'e-lin', branchId: HILLSIDE }),
+      ]);
+      const lin = others.find((o) => o.employee.name === 'Lin')!;
+      expect(lin.clashBranchName).toBe('Hillside');
+    });
+  });
 });
 
 describe('drafts', () => {
-  it('prefills template times and the employee’s own department', () => {
+  it('prefills template times and the employee’s own default department', () => {
     const ken = staff[3];
     expect(newAssignmentDraft(RIVERSIDE, ken, TUE, 'lunch')).toEqual({
       branchId: RIVERSIDE,

@@ -1,13 +1,20 @@
 import {
   activeEmployees,
+  branchNamesOf,
+  canDeleteEmployee,
   compareEmployees,
   DEPARTMENTS,
   groupByDepartment,
+  inactiveEmployees,
   isDepartment,
+  isMemberOf,
   isValidEmployeeName,
   MAX_EMPLOYEE_NAME_LENGTH,
   normalizeEmployeeName,
+  removedBranchIds,
   sortEmployees,
+  splitByMembership,
+  staffForBranch,
 } from '../employees';
 import type { Employee } from '../types';
 
@@ -16,6 +23,8 @@ function mk(partial: Partial<Employee> & Pick<Employee, 'id'>): Employee {
     name: 'Amy Lee',
     department: 'FOH',
     active: true,
+    branchIds: [],
+    hasShifts: false,
     ...partial,
   };
 }
@@ -113,5 +122,67 @@ describe('groupByDepartment', () => {
     const grouped = groupByDepartment([mk({ id: '1', department: 'FOH' })]);
     expect(grouped.BOH).toEqual([]);
     expect(grouped.FOH).toHaveLength(1);
+  });
+});
+
+describe('branch membership', () => {
+  const RIVERSIDE = 'b-riverside';
+  const HILLSIDE = 'b-hillside';
+  const staff = [
+    mk({ id: '1', name: 'Amy', branchIds: [RIVERSIDE] }),
+    mk({ id: '2', name: 'Ben', branchIds: [RIVERSIDE, HILLSIDE] }),
+    mk({ id: '3', name: 'Cy', branchIds: [HILLSIDE] }),
+    mk({ id: '4', name: 'Dee', branchIds: [RIVERSIDE], active: false }),
+  ];
+
+  it('knows who is on a branch list', () => {
+    expect(isMemberOf(staff[1], RIVERSIDE)).toBe(true);
+    expect(isMemberOf(staff[2], RIVERSIDE)).toBe(false);
+  });
+
+  it('lists a branch’s active members only, sorted', () => {
+    expect(staffForBranch(staff, RIVERSIDE).map((e) => e.name)).toEqual(['Amy', 'Ben']);
+    expect(staffForBranch(staff, HILLSIDE).map((e) => e.name)).toEqual(['Ben', 'Cy']);
+  });
+
+  it('splits active staff into this branch’s and everyone else, never offering the deactivated', () => {
+    const { members, others } = splitByMembership(staff, RIVERSIDE);
+    expect(members.map((e) => e.name)).toEqual(['Amy', 'Ben']);
+    expect(others.map((e) => e.name)).toEqual(['Cy']);
+  });
+
+  it('names branches in the app’s branch order', () => {
+    const branches = [
+      { id: RIVERSIDE, name: 'Riverside' },
+      { id: HILLSIDE, name: 'Hillside' },
+    ];
+    const reversed = mk({ id: '5', branchIds: [HILLSIDE, RIVERSIDE] });
+    expect(branchNamesOf(reversed, branches)).toEqual(['Riverside', 'Hillside']);
+    expect(branchNamesOf(mk({ id: '6', branchIds: [] }), branches)).toEqual([]);
+  });
+
+  it('works out which branches a save would take someone off', () => {
+    expect(removedBranchIds([RIVERSIDE, HILLSIDE], [HILLSIDE])).toEqual([RIVERSIDE]);
+    expect(removedBranchIds([RIVERSIDE], [RIVERSIDE, HILLSIDE])).toEqual([]);
+  });
+});
+
+describe('inactiveEmployees', () => {
+  it('lists deactivated staff only, sorted', () => {
+    const list = [
+      mk({ id: '1', name: 'Zed', active: false }),
+      mk({ id: '2', name: 'Amy', active: true }),
+      mk({ id: '3', name: 'Bo', active: false }),
+    ];
+    expect(inactiveEmployees(list).map((e) => e.name)).toEqual(['Bo', 'Zed']);
+  });
+});
+
+describe('canDeleteEmployee', () => {
+  it('allows delete only for the deactivated who were never rostered', () => {
+    expect(canDeleteEmployee(mk({ id: '1', active: false, hasShifts: false }))).toBe(true);
+    expect(canDeleteEmployee(mk({ id: '2', active: false, hasShifts: true }))).toBe(false);
+    expect(canDeleteEmployee(mk({ id: '3', active: true, hasShifts: false }))).toBe(false);
+    expect(canDeleteEmployee(mk({ id: '4', active: true, hasShifts: true }))).toBe(false);
   });
 });

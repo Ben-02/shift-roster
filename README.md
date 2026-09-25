@@ -63,3 +63,7 @@ every PR.
 - A pay week is **finalized per branch** from the hours screen. A locked week is
   read-only for everyone until it is unlocked, enforced by a database trigger,
   and both directions are stamped and audited.
+- Staff belong to **one or both branches**. Each branch's pickers list its own
+  staff first; anyone else can still cover from "Other staff". Staff with shift
+  history are deactivated, never deleted; only a deactivated employee who was
+  never rostered can be deleted.

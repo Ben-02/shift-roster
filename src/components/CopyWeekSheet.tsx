@@ -62,6 +62,15 @@ export function CopyWeekSheet({
         )})`,
       );
     }
+    // Includes someone who only covered here last week — intended (CLAUDE.md
+    // ruling 2026-09-26); they can be added again from "Other staff".
+    if (plan.skippedNotMember > 0) {
+      skips.push(
+        `${plan.skippedNotMember} for staff not on ${branchName}’s staff list (${plan.notMemberNames.join(
+          ', ',
+        )})`,
+      );
+    }
   }
 
   const nothingToAdd = plan !== null && plan.rows.length === 0;

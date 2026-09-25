@@ -18,7 +18,7 @@ function mk(partial: Partial<Assignment> & Pick<Assignment, 'id'>): Assignment {
 }
 
 function emp(partial: Partial<Employee> & Pick<Employee, 'id' | 'name'>): Employee {
-  return { department: 'FOH', active: true, ...partial };
+  return { department: 'FOH', active: true, branchIds: [], hasShifts: true, ...partial };
 }
 
 const amy = emp({ id: 'amy', name: 'Amy Lee' });
