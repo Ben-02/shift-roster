@@ -1,15 +1,27 @@
-# CLAUDE.md — Lantern Noodle House Shift Roster App
+# CLAUDE.md — Shift Roster (portfolio project)
 
 ## What this project is
 
-A shift-roster and hours-tracking app for Lantern Noodle House, a restaurant with two
-branches in Perth (Riverside and Hillside). It replaces a physical roster book. Managers
-build weekly rosters, adjust shift times, and the app computes each employee's
-weekly payable hours per branch. **The app tracks hours only — it never computes
-salary, pay rates, or dollar amounts.**
+A shift-roster and hours-tracking app, built to the real requirements of a
+two-branch restaurant in Perth where the author worked, as a replacement for
+its physical roster book. Managers build weekly rosters, adjust shift times,
+and the app computes each employee's weekly payable hours per branch. **The app
+tracks hours only — it never computes salary, pay rates, or dollar amounts.**
 
-Users: 4 people max (owner + 3 managers), ~5 concurrent at peak. All users have
-identical full permissions (view, edit, export). Staff do NOT have accounts.
+**Status: personal and portfolio project.** The restaurant decided not to adopt
+the app, so there is no production deployment, no live roster data and no
+go-live. The real restaurant is **never named** in the repo, the app or the
+demo: the app is shown as **Lantern Noodle House** with two invented branches,
+**Riverside** and **Hillside**, populated by an invented demo dataset
+(`supabase/demo_seed.sql`). The domain rules below were gathered from the real
+restaurant and stay locked — they are the spec the app is built to, and still
+govern every change. (Ruling: 2026-11-26.)
+
+Users: the owner's own account plus one public **demo account** whose
+credentials are in the README; demo data resets whenever the seed is re-run.
+The design still targets the original shape — 4 manager accounts max, ~5
+concurrent. All users have identical full permissions (view, edit, export).
+Staff do NOT have accounts.
 
 ## Stack (locked)
 
@@ -20,7 +32,10 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
 - **Backend:** Supabase (Postgres, Auth, Realtime). Free tier only.
 - **Auth:** Supabase Auth, 4 individual accounts (email/password). No roles logic
   beyond a `role` column reserved for the future. RLS: authenticated users only.
-- **Distribution:** Android = APK. iOS = web build. No App Store / Play Store for v1.
+- **Distribution:** Android = APK built with **EAS Build** (free tier,
+  `preview` profile, triggered by hand — not from CI). iOS and desktop = the
+  web build on **Cloudflare Pages**. No App Store / Play Store.
+  App display name **Shift Roster**, Android package `com.ben02.shiftroster`.
 
 ## Domain rules (locked — do not reinterpret)
 
@@ -162,7 +177,7 @@ MVVM-style layered architecture. Respect the layer boundaries strictly:
   (`assignmentsRepo`, `employeesRepo`, `weekLocksRepo`, ...). The ONLY layer
   that talks to Supabase.
 - `src/domain/` — pure TypeScript, zero dependencies: types, week math
-  (date → Tuesday week-start), hours summation, service time templates,
+  (date → Monday week-start), hours summation, service time templates,
   understaffed check. **All pay-affecting arithmetic lives here and MUST have
   unit tests.** No I/O in this layer, ever.
 
@@ -178,8 +193,14 @@ MVVM-style layered architecture. Respect the layer boundaries strictly:
   with RLS as the security boundary.
 - CI (GitHub Actions) on every PR: `tsc --noEmit`, ESLint, domain-layer tests.
 - Tag a release at each completed milestone.
-- Web build auto-deploys from `main` (GitHub Pages or Vercel) — this deploy IS
-  the iOS distribution channel, so a broken web build is a broken release.
+- Web build auto-deploys from `main` to **Cloudflare Pages** via GitHub
+  Actions, only after the CI checks pass — this deploy IS the public demo and
+  the iOS channel, so a broken web build is a broken release.
+- A scheduled GitHub Action pings Supabase every 3 days so the free-tier
+  project is never paused for inactivity.
+- **Before the repo is made public:** `.env` must never have been committed
+  (`git log --all -- .env` is empty), and no real staff names, the real
+  restaurant's name, or any secret may appear in the repo or its history.
 
 ## Conventions
 

@@ -1,4 +1,4 @@
-# BUILD_PLAN.md — Lantern Noodle House Shift Roster App
+# BUILD_PLAN.md — Shift Roster (portfolio project)
 
 Read CLAUDE.md first. This file is the concrete build order.
 
@@ -211,13 +211,37 @@ and removes nothing if the count differs from `expected`.
   sheet field, 📝 chip marker); `day_notes` shown in full on the day card;
   "Reset this week…" via `reset_week`. Neither note kind is copied by
   copy-last-week or shown in the hours report; both sync live.
-- **M6 — Ship + parallel run.** Android APK build; web build auto-deployed from
-  `main` via GitHub Actions to GitHub Pages or Vercel (managers add to home
-  screen on iOS). Then run alongside the physical book for TWO full
-  pay weeks; totals must match the book both weeks before the book is retired.
+- **M6 — Ship (portfolio).** The restaurant did not adopt the app, so M6
+  ships it as a personal/portfolio project instead of a go-live:
+  1. **Android APK** via EAS Build (free tier): `eas.json` with a `preview`
+     profile (`buildType: apk`), package `com.ben02.shiftroster`; the
+     `EXPO_PUBLIC_SUPABASE_*` values set as EAS environment variables
+     (`.env` is gitignored, so EAS never sees it). Built by hand, not in CI.
+  2. **Web build → Cloudflare Pages**, deployed from `main` by a GitHub
+     Actions job that runs only after typecheck/lint/tests/web build pass;
+     `public/_redirects` sends every path to `index.html` (SPA routing).
+  3. **Demo seed** (`supabase/demo_seed.sql`), reviewed and run by hand in
+     the SQL Editor, in one transaction: deletes all staff and roster data,
+     renames the branches to Riverside / Hillside, inserts invented staff
+     and three weeks of rosters relative to the run date (last week
+     finalised at one branch, this week, next week part-built) with shift
+     notes, day notes, a closed day, an understaffed service, non-template
+     times and cross-branch cover; then clears `audit_log`. Keeps auth
+     accounts and profiles. Re-running it resets the demo.
+  4. **Keep-alive**: a scheduled GitHub Action pings the Supabase REST API
+     every 3 days so the free project doesn't pause.
+  5. **README rewrite**: features, screenshots, architecture, the
+     AI-assisted workflow, demo credentials (data resets on re-seed).
+  6. **Public-repo check**: `.env` never committed; no real staff names, real
+     restaurant name or secrets in the tree or history.
+  App renamed to **Shift Roster** (restaurant shown as Lantern Noodle House).
 
-## 4. Things NOT to build (v1)
+## 4. Things NOT to build
 
 Salary/pay-rate math · staff accounts or staff-facing views · notifications ·
 clock-in/out · availability or leave tracking · combined cross-branch totals ·
 CSV/email export · app-store distribution.
+
+Dropped with the move to a portfolio project (were in the original M6): data
+backups · the two-week parallel run against the physical book · go-live
+cleanup · change-password.
