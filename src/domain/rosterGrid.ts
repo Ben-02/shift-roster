@@ -7,6 +7,7 @@ import type {
   Assignment,
   AssignmentDraft,
   Department,
+  DayNote,
   DayOverride,
   Employee,
   ISODate,
@@ -63,6 +64,11 @@ export interface ChipModel {
   clashBranchName: string | null;
   /** Optimistic row, not yet confirmed by the server. */
   pending: boolean;
+  /**
+   * The shift has a note. The chip shows only a 📝 marker; the text is read
+   * in the edit sheet, so a note's length never costs grid space.
+   */
+  hasNote: boolean;
 }
 
 export interface ServiceModel {
@@ -87,6 +93,11 @@ export interface DayModel {
   shiftCount: number;
   /** Empty when the day is closed: a closed day draws no services. */
   services: ServiceModel[];
+  /**
+   * This branch's day note, drawn in full on the card — open or closed. A
+   * closed day keeps its note; it is edited once the day is reopened.
+   */
+  note: string | null;
 }
 
 export interface WeekGridInput {
@@ -99,6 +110,8 @@ export interface WeekGridInput {
    */
   assignments: Assignment[];
   overrides: DayOverride[];
+  /** The week's day notes; other branches' are ignored. */
+  dayNotes?: DayNote[];
   employees: Employee[];
   /** Branch id → name, for the clash warning text. */
   branchNames?: Record<string, string>;
@@ -126,6 +139,11 @@ export function buildWeekGrid(input: WeekGridInput): DayModel[] {
   const overrideFor = new Map<ISODate, boolean>();
   for (const o of overrides) {
     if (o.branchId === branchId) overrideFor.set(o.date, o.isOpen);
+  }
+
+  const noteFor = new Map<ISODate, string>();
+  for (const n of input.dayNotes ?? []) {
+    if (n.branchId === branchId) noteFor.set(n.date, n.note);
   }
 
   // date|service → assignments at OTHER branches, for the clash warning.
@@ -166,6 +184,7 @@ export function buildWeekGrid(input: WeekGridInput): DayModel[] {
                 ? (branchNames[clash.branchId] ?? 'another branch')
                 : null,
               pending: isTempId(assignment.id),
+              hasNote: Boolean(assignment.notes),
             });
           }
 
@@ -192,6 +211,7 @@ export function buildWeekGrid(input: WeekGridInput): DayModel[] {
       isOverridden: override !== undefined,
       shiftCount: onDay.length,
       services,
+      note: noteFor.get(date) ?? null,
     };
   });
 }

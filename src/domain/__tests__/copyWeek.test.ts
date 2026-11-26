@@ -87,6 +87,17 @@ describe('copyWeekPlan — the happy path', () => {
     });
   });
 
+  it('never carries a shift note (ruling 2026-09-26)', () => {
+    const result = plan([
+      mk({ id: 'a1', notes: 'cashier' }),
+      mk({ id: 'a2', employeeId: 'e-mei', notes: 'barista' }),
+    ]);
+    expect(result.rows).toHaveLength(2);
+    for (const row of result.rows) {
+      expect(row).not.toHaveProperty('notes');
+    }
+  });
+
   it('takes the employee’s CURRENT default department, not last week’s row', () => {
     // Last week's row says BOH (an old override, or a default since changed);
     // Ben's default is FOH, so the new row is FOH.

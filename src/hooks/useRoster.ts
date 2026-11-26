@@ -4,12 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addWeeks,
   applyAssignmentChange,
+  applyDayNoteChange,
   applyDayOverrideChange,
   applyWeekLockChange,
   buildWeekGrid,
   copyWeekPlan,
+  hasWeekEnded,
   isTempId,
+  isValidDayNote,
+  isValidShiftNote,
+  MAX_DAY_NOTE_LENGTH,
+  MAX_SHIFT_NOTE_LENGTH,
   newAssignmentDraft,
+  normalizeDayNote,
+  normalizeShiftNote,
   SERVICES,
   TEMP_ID_PREFIX,
   weekShiftCount,
@@ -20,6 +28,7 @@ import {
   type Branch,
   type CopyWeekPlan,
   type DayModel,
+  type DayNote,
   type DayOverride,
   type Employee,
   type ISODate,
@@ -27,6 +36,7 @@ import {
   type WeekLock,
 } from '@/domain';
 import { assignmentsRepo } from '@/services/assignmentsRepo';
+import { dayNotesRepo } from '@/services/dayNotesRepo';
 import { dayOverridesRepo } from '@/services/dayOverridesRepo';
 import {
   subscribeRosterChanges,
@@ -45,7 +55,7 @@ import { useEmployees } from './useEmployees';
  * and is swapped for the row the server returns, or rolled back on failure.
  *
  * Live sync: one Realtime subscription streams every change to assignments,
- * day_overrides and week_locks, and each is folded into local state by the
+ * day_overrides, day_notes and week_locks, and each is folded into local state by the
  * domain's apply* functions (last write wins per row). Week fetches are
  * serialised, and a change that lands while a fetch is in flight triggers one
  * more fetch afterwards — the fetch's snapshot may predate it, and the snapshot
@@ -82,6 +92,8 @@ export interface UseRosterResult {
   weekStartMonday: ISODate;
   today: ISODate;
   isCurrentWeek: boolean;
+  /** Today has reached the week's Sunday — its shifts may be hours to pay. */
+  weekEnded: boolean;
   goToPreviousWeek: () => void;
   goToNextWeek: () => void;
   goToCurrentWeek: () => void;
@@ -115,6 +127,14 @@ export interface UseRosterResult {
   previewCopyLastWeek: () => Promise<CopyWeekPlan>;
   /** Runs a previewed plan. Returns how many rows were actually inserted. */
   commitCopy: (plan: CopyWeekPlan) => Promise<number>;
+  /** Save or clear (blank) one day's note. Resolves false if it failed. */
+  saveDayNote: (date: ISODate, text: string) => Promise<boolean>;
+  /**
+   * Remove every shift this branch has this week, atomically. `expected` is
+   * the count the confirm showed; the server refuses if it no longer matches.
+   * Resolves to how many were removed, or null if nothing was.
+   */
+  resetWeek: (expected: number) => Promise<number | null>;
 }
 
 export function useRoster(enabled = true): UseRosterResult {
@@ -143,6 +163,7 @@ export function useRoster(enabled = true): UseRosterResult {
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [overrides, setOverrides] = useState<DayOverride[]>([]);
+  const [dayNotes, setDayNotes] = useState<DayNote[]>([]);
   const [lock, setLock] = useState<WeekLock | null>(null);
 
   // Which (branch, week) the loaded rows belong to. Comparing it with the
@@ -173,12 +194,16 @@ export function useRoster(enabled = true): UseRosterResult {
   // be rebuilt by) every data change.
   const assignmentsRef = useRef<Assignment[]>([]);
   const overridesRef = useRef<DayOverride[]>([]);
+  const dayNotesRef = useRef<DayNote[]>([]);
   useEffect(() => {
     assignmentsRef.current = assignments;
   }, [assignments]);
   useEffect(() => {
     overridesRef.current = overrides;
   }, [overrides]);
+  useEffect(() => {
+    dayNotesRef.current = dayNotes;
+  }, [dayNotes]);
 
   const tempCounter = useRef(0);
   const mintTempId = () => `${TEMP_ID_PREFIX}${(tempCounter.current += 1)}`;
@@ -191,6 +216,7 @@ export function useRoster(enabled = true): UseRosterResult {
         assignmentsRepo.listWeek(monday),
         dayOverridesRepo.listWeek(branch, monday),
         weekLocksRepo.get(branch, monday),
+        dayNotesRepo.listWeek(branch, monday),
       ]),
     [],
   );
@@ -213,11 +239,12 @@ export function useRoster(enabled = true): UseRosterResult {
         missedDuringFetch.current = false;
         fetchInFlight.current = true;
         try {
-          const [a, o, l] = await fetchWeek(branch, monday);
+          const [a, o, l, n] = await fetchWeek(branch, monday);
           if (wantedKey.current !== key) return;
           setAssignments(a);
           setOverrides(o);
           setLock(l);
+          setDayNotes(n);
           setWeekError(null);
         } catch (e) {
           if (wantedKey.current !== key) return;
@@ -326,6 +353,10 @@ export function useRoster(enabled = true): UseRosterResult {
         setOverrides((prev) =>
           applyDayOverrideChange(prev, change, scopeRef.current),
         );
+      },
+      onDayNote: (change) => {
+        noteChange();
+        setDayNotes((prev) => applyDayNoteChange(prev, change, scopeRef.current));
       },
       onWeekLock: (change) => {
         noteChange();
@@ -451,9 +482,21 @@ export function useRoster(enabled = true): UseRosterResult {
   );
 
   const editAssignment = useCallback(
-    async (id: string, patch: AssignmentPatch) => {
+    async (id: string, rawPatch: AssignmentPatch) => {
       if (blockedByLock() || isTempId(id)) return;
       setActionError(null);
+      // Notes are saved exactly as the chip and sheet will show them: trimmed,
+      // one paragraph, blank as no note (src/domain/notes.ts).
+      const patch =
+        rawPatch.notes === undefined
+          ? rawPatch
+          : { ...rawPatch, notes: normalizeShiftNote(rawPatch.notes) };
+      if (!isValidShiftNote(patch.notes)) {
+        setActionError(
+          `A shift note can be at most ${MAX_SHIFT_NOTE_LENGTH} characters.`,
+        );
+        return;
+      }
       const before = assignmentsRef.current.find((a) => a.id === id);
       if (!before) return;
       setAssignments((prev) =>
@@ -556,6 +599,70 @@ export function useRoster(enabled = true): UseRosterResult {
     [branchId, blockedByLock, replaceRows],
   );
 
+  const saveDayNote = useCallback(
+    async (date: ISODate, text: string) => {
+      if (!branchId || blockedByLock()) return false;
+      setActionError(null);
+      const note = normalizeDayNote(text);
+      if (!isValidDayNote(note)) {
+        setActionError(
+          `A day note can be at most ${MAX_DAY_NOTE_LENGTH} characters.`,
+        );
+        return false;
+      }
+      const before = dayNotesRef.current;
+      const others = before.filter(
+        (n) => !(n.branchId === branchId && n.date === date),
+      );
+      setDayNotes(note ? [...others, { branchId, date, note }] : others);
+      setBusy(true);
+      try {
+        await dayNotesRepo.save(branchId, date, note);
+        return true;
+      } catch (e) {
+        setDayNotes(before);
+        setActionError(message(e, 'Could not save the day note.'));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [branchId, blockedByLock],
+  );
+
+  const resetWeek = useCallback(
+    async (expected: number) => {
+      if (!branchId || blockedByLock()) return null;
+      setActionError(null);
+      setBusy(true);
+      try {
+        // One server-side transaction, all or nothing. Not optimistic: it
+        // cannot be undone, so the grid changes only once it has happened.
+        const removed = await assignmentsRepo.resetWeek(
+          branchId,
+          weekStartMonday,
+          expected,
+        );
+        setAssignments((prev) =>
+          prev.filter(
+            (a) =>
+              !(a.branchId === branchId && weekStart(a.date) === weekStartMonday),
+          ),
+        );
+        return removed;
+      } catch (e) {
+        setActionError(message(e, 'Could not reset this week.'));
+        // Whatever made it fail (most often another manager's edit), show the
+        // week as it really is now.
+        void refreshWeekRef.current();
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [branchId, blockedByLock, weekStartMonday],
+  );
+
   const branchNames = useMemo(
     () => Object.fromEntries(branches.map((b) => [b.id, b.name])),
     [branches],
@@ -568,10 +675,19 @@ export function useRoster(enabled = true): UseRosterResult {
         weekStartMonday,
         assignments,
         overrides,
+        dayNotes,
         employees,
         branchNames,
       }),
-    [branchId, weekStartMonday, assignments, overrides, employees, branchNames],
+    [
+      branchId,
+      weekStartMonday,
+      assignments,
+      overrides,
+      dayNotes,
+      employees,
+      branchNames,
+    ],
   );
 
   return {
@@ -583,6 +699,7 @@ export function useRoster(enabled = true): UseRosterResult {
     weekStartMonday,
     today,
     isCurrentWeek: weekStartMonday === weekStart(today),
+    weekEnded: hasWeekEnded(weekStartMonday, today),
     goToPreviousWeek: () => setWeekStartMonday((w) => addWeeks(w, -1)),
     goToNextWeek: () => setWeekStartMonday((w) => addWeeks(w, 1)),
     goToCurrentWeek: () => setWeekStartMonday(weekStart(todayISO())),
@@ -609,5 +726,7 @@ export function useRoster(enabled = true): UseRosterResult {
     closeDay,
     previewCopyLastWeek,
     commitCopy,
+    saveDayNote,
+    resetWeek,
   };
 }

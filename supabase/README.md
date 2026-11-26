@@ -35,6 +35,8 @@ supabase/migrations/0009_realtime_publication.sql
 supabase/migrations/0010_week_lock_metadata.sql
 supabase/migrations/0011_employee_branches.sql
 supabase/migrations/0012_employee_delete.sql
+supabase/migrations/0013_notes.sql
+supabase/migrations/0014_reset_week.sql
 supabase/seed.sql
 ```
 
@@ -99,3 +101,16 @@ Disable public sign-ups (Authentication → Providers → Email → turn off
   never had an assignment (RLS delete policy; the assignments FK is the
   backstop). A refused delete is silently zero rows, not an error — the app
   checks for that. Their `employee_branches` rows cascade, each audited.
+- **0013** — notes (M5.6). A 60-character check on `assignments.notes` (shift
+  notes). New `day_notes` table, one note per branch per date, trimmed and
+  1–140 characters, with the week-lock, touch and audit triggers, RLS, and
+  membership of `supabase_realtime`. Writes go through
+  `set_day_note(branch, date, note)`: blank deletes the row, otherwise it
+  upserts and stamps `updated_by` (the touch trigger alone would keep the first
+  author on an edit).
+- **0014** — `reset_week(branch, week_start, expected)`: removes every
+  assignment (and so every shift note) for one branch and Mon–Sun week in one
+  transaction, keeping day overrides and day notes. Rejects a non-Monday, a
+  finalized week (even an empty one), and — rolling everything back — a
+  removed count different from `expected`, the number the confirm showed
+  (SQLSTATE `TH409`). Every removed shift is audited with its full row.

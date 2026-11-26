@@ -49,6 +49,18 @@ create table day_overrides (
   primary key (branch_id, date)
 );
 
+-- Day notes (M5.6, migration 0013): one per branch per date, drawn in full
+-- on the day card. Clearing deletes the row. Written via set_day_note().
+-- Same lock / touch / audit triggers and RLS as day_overrides; realtime.
+create table day_notes (
+  branch_id uuid not null references branches,
+  date date not null,
+  note text not null check (note = btrim(note) and char_length(note) between 1 and 140),
+  updated_by uuid references profiles,
+  updated_at timestamptz not null default now(),
+  primary key (branch_id, date)
+);
+
 -- One employee, one branch, one date, one service.
 create table assignments (
   id uuid primary key default gen_random_uuid(),
@@ -59,7 +71,7 @@ create table assignments (
   department text not null check (department in ('FOH','BOH')),
   start_time time not null,
   end_time time not null,
-  notes text,
+  notes text check (char_length(notes) <= 60),  -- shift note (M5.6, 0013)
   updated_by uuid references profiles,
   updated_at timestamptz not null default now(),
   -- one person can't be on the same service twice at the same branch
@@ -120,8 +132,14 @@ Enforce week-lock server-side: reject writes to `assignments` AND to
 `day_overrides` whose (branch, week) has an active lock (via trigger or RLS
 policy), so the lock can't be bypassed by a buggy client. Day state decides
 which shifts may exist, so a lock that covered only assignments would not be
-a real boundary. `week_locks` itself stays writable — that is how a week is
-unlocked.
+a real boundary. `day_notes` is guarded the same way (M5.6). `week_locks`
+itself stays writable — that is how a week is unlocked.
+
+Server-side functions: `close_day(branch, date)` (0006), `save_employee`
+(0011), `set_day_note(branch, date, note)` (0013) and
+`reset_week(branch, week_start, expected)` (0014) — the last removes a
+branch's whole week of assignments in one transaction, rejects a locked week,
+and removes nothing if the count differs from `expected`.
 
 ## 2. Screen map
 
@@ -138,7 +156,12 @@ unlocked.
    duplicates, deactivated staff and staff not on this branch's staff list,
    taking each employee's current default department, and never deleting or overwriting an
    existing row; a summary sheet shows what will be added and what was skipped
-   before committing · lock indicator if week finalized.
+   before committing · lock indicator if week finalized · per day, a day note
+   drawn in full under the heading (140 chars; "+ Note" to add, tap to edit
+   inline; read-only on closed days and finalised weeks) · chips with a shift
+   note show a 📝 marker · a muted "Reset this week…" link below Sunday's
+   card (not for finalised or empty weeks) opening a confirm with branch,
+   week and exact shift count (M5.6).
 3. **Assignment sheet** (modal/sheet, two modes). *Add* — from an empty `+`
    slot: an "Add to" segment (Lunch / Dinner / Whole day) above an employee
    tap-list (active only; this branch's staff, tapped department first, then a
@@ -146,8 +169,8 @@ unlocked.
    immediately with template times and the employee's default department, and
    the sheet stays open so a service fills at one tap per person ("Whole day"
    creates the lunch + dinner rows together). *Edit* — from a chip: start/end
-   steppers snapped to 30 min · "Replace" (swap employee, keep times, take the
-   new person's department; same members-first list) · remove. No department
+   steppers snapped to 30 min · shift note (60 chars, M5.6) · "Replace" (swap employee, keep times, take the
+   new person's department, and the note; same members-first list) · remove. No department
    toggle and no "Add dinner too" (M5.5).
 4. **Hours report** — branch picker + week picker · table: employee → total
    hours (sum of that branch's assignments only) · per-assignment breakdown on
@@ -184,6 +207,10 @@ unlocked.
   non-members; department always from the employee's default (edit-sheet
   toggle and "Add … too" removed); delete for never-rostered staff; the
   Deactivated staff screen.
+- **M5.6 — Notes + reset week.** Shift notes on `assignments.notes` (edit
+  sheet field, 📝 chip marker); `day_notes` shown in full on the day card;
+  "Reset this week…" via `reset_week`. Neither note kind is copied by
+  copy-last-week or shown in the hours report; both sync live.
 - **M6 — Ship + parallel run.** Android APK build; web build auto-deployed from
   `main` via GitHub Actions to GitHub Pages or Vercel (managers add to home
   screen on iOS). Then run alongside the physical book for TWO full

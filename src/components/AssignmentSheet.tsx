@@ -4,6 +4,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -12,6 +13,10 @@ import {
   buildAssignPicker,
   formatDayAndDate,
   formatTimeRange,
+  isValidShiftNote,
+  MAX_SHIFT_NOTE_LENGTH,
+  normalizeShiftNote,
+  noteChanged,
   parseTime,
   SERVICE_LABELS,
   serviceTemplate,
@@ -43,6 +48,8 @@ interface Props {
   employees: Employee[];
   /** The week's rows across both branches — drives every annotation below. */
   assignments: Assignment[];
+  /** Finalised week: the shift note is shown as text, not a field. */
+  readOnly?: boolean;
   onClose: () => void;
   onAssign: (
     employee: Employee,
@@ -64,9 +71,10 @@ interface Props {
  * are listed; everyone else waits under a collapsed "Other staff" for
  * emergency cover, so covering never needs a membership change.
  *
- * EDIT (from a chip): times, replace, remove. Times are staged locally and
- * saved once, so nudging a stepper four times writes one row and one audit
- * entry rather than four. There is no department control: a shift's
+ * EDIT (from a chip): times, the shift note, replace, remove. Times and the
+ * note are staged locally and saved once, so nudging a stepper four times
+ * writes one row and one audit entry rather than four. The chip shows only a
+ * 📝 marker, so this sheet is where a note is read (ruling 2026-09-26). There is no department control: a shift's
  * department is always the employee's default, and no "add the other service"
  * — whole day lives in add mode (CLAUDE.md ruling 2026-09-26).
  */
@@ -257,6 +265,7 @@ function EditMode({
   branchId,
   employees,
   assignments,
+  readOnly = false,
   onClose,
   onUnassign,
   onEdit,
@@ -266,6 +275,7 @@ function EditMode({
     start: assignment?.startTime ?? '10:00',
     end: assignment?.endTime ?? '14:30',
   });
+  const [noteText, setNoteText] = useState(assignment?.notes ?? '');
   const [replacing, setReplacing] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
@@ -290,14 +300,23 @@ function EditMode({
   const template = serviceTemplate(assignment.service, assignment.date);
   const isTemplateTimes =
     times.start === template.start && times.end === template.end;
+  const noteDirty = noteChanged(noteText, assignment.notes);
   const dirty =
-    times.start !== assignment.startTime || times.end !== assignment.endTime;
+    times.start !== assignment.startTime ||
+    times.end !== assignment.endTime ||
+    noteDirty;
   const validTimes = parseTime(times.end) > parseTime(times.start);
+  const validNote = isValidShiftNote(noteText);
 
-  /** Pending time edits ride along with whatever action is taken. */
+  /**
+   * Pending edits ride along with whatever action is taken. The note is sent
+   * only when it was changed here, so a Replace otherwise leaves it alone —
+   * the note belongs to the shift, not the person (ruling 2026-09-26).
+   */
   const stagedPatch: AssignmentPatch = {
     startTime: times.start,
     endTime: times.end,
+    ...(noteDirty ? { notes: normalizeShiftNote(noteText) } : {}),
   };
 
   if (replacing) {
@@ -430,10 +449,42 @@ function EditMode({
         )}
       </View>
 
+      <View style={styles.noteBlock}>
+        <View style={styles.noteHeader}>
+          <Text style={styles.noteLabel}>Note</Text>
+          {!readOnly && (
+            <Text
+              style={[styles.noteCount, !validNote && styles.error]}
+              accessibilityLabel={`${noteText.length} of ${MAX_SHIFT_NOTE_LENGTH} characters`}
+            >
+              {noteText.length}/{MAX_SHIFT_NOTE_LENGTH}
+            </Text>
+          )}
+        </View>
+        {readOnly ? (
+          <Text style={assignment.notes ? styles.noteText : styles.muted}>
+            {assignment.notes || 'No note'}
+          </Text>
+        ) : (
+          <TextInput
+            style={styles.noteInput}
+            value={noteText}
+            onChangeText={setNoteText}
+            placeholder="e.g. cashier, barista, runner — or a short instruction"
+            placeholderTextColor="#AAA"
+            maxLength={MAX_SHIFT_NOTE_LENGTH}
+            returnKeyType="done"
+            accessibilityLabel="Shift note"
+          />
+        )}
+      </View>
 
       <TouchableOpacity
-        style={[styles.primary, (!dirty || !validTimes) && styles.disabled]}
-        disabled={!dirty || !validTimes}
+        style={[
+          styles.primary,
+          (!dirty || !validTimes || !validNote) && styles.disabled,
+        ]}
+        disabled={!dirty || !validTimes || !validNote}
         onPress={() => {
           void onEdit(assignment.id, stagedPatch);
           onClose();
@@ -563,6 +614,20 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   muted: { fontSize: 15, color: '#999', paddingVertical: 8 },
   times: { gap: 10, paddingTop: 12 },
+  noteBlock: { gap: 6, paddingTop: 12 },
+  noteHeader: { flexDirection: 'row', alignItems: 'baseline' },
+  noteLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: '#666' },
+  noteCount: { fontSize: 12, color: '#AAA' },
+  noteInput: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: '#DDD',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    fontSize: 16,
+    color: '#111',
+  },
+  noteText: { fontSize: 16, color: '#111', paddingVertical: 4 },
   link: { paddingVertical: 6 },
   linkText: { fontSize: 14, color: '#208AEF' },
   error: { color: '#C0261C', fontSize: 14 },

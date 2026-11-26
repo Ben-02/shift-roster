@@ -111,11 +111,44 @@ identical full permissions (view, edit, export). Staff do NOT have accounts.
   the branch's staff list — including someone who only covered there last
   week, which is intended; the summary names them ("not on Riverside's staff list
   (Amy, Bo)"). Copied rows take the employee's current default department
-  (ruling 2026-09-26). It copies
-  **assignments only** — never the source week's open/closed overrides; the
-  target week's own day state always governs. A summary sheet states exactly
-  what will be added, and what is skipped and why, before anything is written.
+  (ruling 2026-09-26). It copies **assignments only** — never the source
+  week's open/closed overrides, and never either kind of note (shift notes
+  and day notes stay behind; ruling 2026-09-26); the target week's own day
+  state always governs. A summary sheet states exactly what will be added,
+  and what is skipped and why, before anything is written.
   (Ruling: 2026-09-10.)
+- **Shift notes** use `assignments.notes`: at most **60 characters**
+  (server check), trimmed to one paragraph, blank saved as `null`. Meant for
+  roles ("cashier", "barista", "runner") but not limited to them. Edited in
+  the assignment edit sheet; the chip shows only a **📝 marker**, never the
+  text, so length costs no grid space — the text is read in the sheet.
+  **Replace keeps the note**: it belongs to the shift, not the person.
+  (Ruling: 2026-09-26.)
+- **Day notes** (`day_notes`): one note per branch per date, for everyone
+  working that day ("catering order during lunch, be aware"). At most **140
+  characters**, one paragraph, and **always shown in full** on the day card —
+  never truncated behind a "more"; the cap is what keeps the card from
+  sprawling. Edited inline on an open day's card; a **closed day shows its
+  note read-only** and it is edited after reopening; a finalised week shows
+  every note read-only. Closing a day keeps its
+  note. Clearing a note deletes its row. Writes go through `set_day_note`,
+  under the same week-lock guard, touch and audit triggers and RLS as
+  `day_overrides`. (Ruling: 2026-09-26.)
+- **Both note kinds sync live** (`day_notes` is in the realtime publication;
+  shift notes ride on `assignments`), are **never carried by copy-last-week**,
+  and **never appear in the hours report**. (Ruling: 2026-09-26.)
+- **Reset week** removes every assignment — and so every shift note — for the
+  selected branch and week, in one server-side transaction (`reset_week`,
+  like `close_day`). It **keeps** open/closed days and day notes, and touches
+  no other branch or week. It lives in a muted **"Reset this week…"** link
+  below Sunday's card, away from Copy last week, and is not offered for a
+  finalised week or an empty one. The confirm states branch, week and the
+  exact shift count, says open/closed days and day notes are kept and that it
+  can't be undone; for a week that has ended (Sunday reached) it adds "This
+  week has ended — these shifts may be hours still to be paid." The server
+  **rejects a finalised week** (even an empty one) and **removes nothing if
+  the count no longer matches** the one the confirm showed (frozen when it
+  opened). Every removed shift is audited. (Ruling: 2026-09-26.)
 
 ## Architecture (locked)
 
@@ -176,9 +209,11 @@ MVVM-style layered architecture. Respect the layer boundaries strictly:
   covers both branches and shows name, department and former branches, with
   Reactivate on every row and Delete only for those who never had a shift.
   (Ruling: 2026-09-26.)
-- **The assignment edit sheet** holds times, Replace and Remove — nothing else.
-  No department toggle, no "+ Add lunch/dinner too"; whole day lives in the
-  add sheet. (Ruling: 2026-09-26.)
+- **The assignment edit sheet** holds times, the shift note, Replace and
+  Remove — nothing else. No department toggle, no "+ Add lunch/dinner too";
+  whole day lives in the add sheet. The note is the one free-text field on a
+  shift; roles vary too much for a fixed picker. In a finalised week the note
+  shows as text. (Ruling: 2026-09-26.)
 - **The roster is the landing screen** (`/roster`) — there is no separate home
   screen. Account and sign-out live in `/settings`; Staff is reached from the
   roster header. (Ruling: 2026-09-10.)

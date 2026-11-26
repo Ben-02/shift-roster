@@ -1,9 +1,10 @@
 import {
   applyAssignmentChange,
+  applyDayNoteChange,
   applyDayOverrideChange,
   applyWeekLockChange,
 } from '../sync';
-import type { Assignment, DayOverride, WeekLock } from '../types';
+import type { Assignment, DayNote, DayOverride, WeekLock } from '../types';
 
 const RIVERSIDE = 'branch-riverside';
 const HILLSIDE = 'branch-hillside';
@@ -197,5 +198,49 @@ describe('applyWeekLockChange', () => {
         scope,
       ),
     ).toBe(lock);
+  });
+});
+
+describe('applyDayNoteChange', () => {
+  const tueNote: DayNote = { branchId: RIVERSIDE, date: TUE, note: 'Catering order at lunch' };
+  const sunNote: DayNote = { branchId: RIVERSIDE, date: SUN, note: 'Stocktake after dinner' };
+
+  it('appends a new note for this branch and week', () => {
+    expect(applyDayNoteChange([tueNote], { kind: 'upsert', row: sunNote }, scope))
+      .toEqual([tueNote, sunNote]);
+  });
+
+  it('replaces an edited note by (branch, date)', () => {
+    const edited = { ...tueNote, note: 'Catering order moved to dinner' };
+    expect(
+      applyDayNoteChange([tueNote, sunNote], { kind: 'upsert', row: edited }, scope),
+    ).toEqual([edited, sunNote]);
+  });
+
+  it('removes a cleared note — clearing deletes the row', () => {
+    expect(
+      applyDayNoteChange(
+        [tueNote, sunNote],
+        { kind: 'delete', key: { branchId: RIVERSIDE, date: TUE } },
+        scope,
+      ),
+    ).toEqual([sunNote]);
+  });
+
+  it("ignores the other branch's notes and another week's", () => {
+    const rows = [tueNote];
+    const other: DayNote = { ...tueNote, branchId: HILLSIDE };
+    const nextWeek: DayNote = { ...tueNote, date: NEXT_MON };
+    const lastWeek: DayNote = { ...tueNote, date: PREV_SUN };
+    expect(applyDayNoteChange(rows, { kind: 'upsert', row: other }, scope)).toBe(rows);
+    expect(applyDayNoteChange(rows, { kind: 'upsert', row: nextWeek }, scope)).toBe(rows);
+    expect(applyDayNoteChange(rows, { kind: 'upsert', row: lastWeek }, scope)).toBe(rows);
+    expect(
+      applyDayNoteChange(
+        rows,
+        { kind: 'delete', key: { branchId: HILLSIDE, date: TUE } },
+        scope,
+      ),
+    ).toBe(rows);
   });
 });

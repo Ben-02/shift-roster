@@ -12,3 +12,4 @@ export * from './rosterGrid';
 export * from './copyWeek';
 export * from './hoursReport';
 export * from './sync';
+export * from './notes';

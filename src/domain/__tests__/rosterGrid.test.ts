@@ -8,7 +8,7 @@ import {
   weekShiftCount,
   wholeDayDrafts,
 } from '../rosterGrid';
-import type { Assignment, Employee } from '../types';
+import type { Assignment, DayNote, DayOverride, Employee } from '../types';
 
 const RIVERSIDE = 'branch-riverside';
 const HILLSIDE = 'branch-hillside';
@@ -50,12 +50,17 @@ function mk(partial: Partial<Assignment> & Pick<Assignment, 'id'>): Assignment {
   };
 }
 
-function grid(assignments: Assignment[], overrides = []) {
+function grid(
+  assignments: Assignment[],
+  overrides: DayOverride[] = [],
+  dayNotes: DayNote[] = [],
+) {
   return buildWeekGrid({
     branchId: RIVERSIDE,
     weekStartMonday: MONDAY,
     assignments,
     overrides,
+    dayNotes,
     employees: staff,
     branchNames: BRANCH_NAMES,
   });
@@ -191,6 +196,46 @@ describe('buildWeekGrid — chips', () => {
     const days = grid([mk({ id: `${TEMP_ID_PREFIX}1` })]);
     expect(days[1].services[0].byDepartment.FOH[0].pending).toBe(true);
     expect(isTempId('a-real-uuid')).toBe(false);
+  });
+});
+
+describe('buildWeekGrid — notes', () => {
+  it('marks a chip that has a shift note, and only that chip', () => {
+    const days = grid([
+      mk({ id: 'a1', notes: 'cashier' }),
+      mk({ id: 'a2', employeeId: 'e-mei' }),
+      mk({ id: 'a3', employeeId: 'e-amy', notes: null }),
+    ]);
+    const chips = days[1].services[0].byDepartment.FOH;
+    expect(chips.map((c) => [c.employeeName, c.hasNote])).toEqual([
+      ['Amy', false],
+      ['Ben', true],
+      ['Mei', false],
+    ]);
+  });
+
+  it('puts this branch’s day note on its day, and null elsewhere', () => {
+    const days = grid(
+      [],
+      [],
+      [
+        { branchId: RIVERSIDE, date: TUE, note: 'Catering order during lunch' },
+        { branchId: HILLSIDE, date: SAT, note: 'Not ours' },
+      ],
+    );
+    expect(days[1].note).toBe('Catering order during lunch');
+    expect(days[5].note).toBeNull();
+    expect(days.filter((d) => d.note !== null)).toHaveLength(1);
+  });
+
+  it('keeps a day note on a closed day', () => {
+    const days = grid(
+      [],
+      [{ branchId: RIVERSIDE, date: TUE, isOpen: false }],
+      [{ branchId: RIVERSIDE, date: TUE, note: 'Public holiday' }],
+    );
+    expect(days[1].isOpen).toBe(false);
+    expect(days[1].note).toBe('Public holiday');
   });
 });
 
