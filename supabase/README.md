@@ -40,18 +40,33 @@ supabase/migrations/0014_reset_week.sql
 supabase/seed.sql
 ```
 
-## 3. Create the 4 manager accounts
+(`demo_seed.sql` is separate and optional — see step 4.)
 
-Authentication → Users → **Add user** (or Invite). Create up to 4 accounts
-(owner + 3 managers) with email/password. Optionally set a `display_name` in
-user metadata; otherwise the email is used as the display name.
+## 3. Create accounts
+
+Authentication → Users → **Add user**. Create your own account and, for the
+public demo, one **demo account** (email/password; its credentials go in the
+top-level README). Set `display_name` in user metadata (e.g. `Demo manager`),
+otherwise the email is used as the display name. The design allows up to 4
+manager accounts, all with identical full permissions.
 
 The `on_auth_user_created` trigger (migration 0005) creates each user's
 `profiles` row automatically. If you added users *before* running 0005, use the
 backfill query documented in `seed.sql`.
 
 Disable public sign-ups (Authentication → Providers → Email → turn off
-"Enable sign-ups") so only these invited accounts exist.
+"Enable sign-ups") so only these accounts exist.
+
+## 4. Demo data (optional, destructive)
+
+`demo_seed.sql` resets the database to the demo dataset: invented staff for
+Riverside and Hillside and three weeks of rosters around the current week
+(last week finalised at Riverside), with notes, a closed day and an
+understaffed service. **It deletes every staff member, shift, day override,
+day note and week lock, renames the two branches, and clears `audit_log`.**
+Auth accounts and profiles are kept. It runs in one transaction, so a failure
+changes nothing. Paste it into the SQL Editor and run it; re-run it any time
+to reset the demo.
 
 ## What the migrations do
 
