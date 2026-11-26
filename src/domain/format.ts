@@ -85,20 +85,21 @@ export function formatShiftCount(count: number): string {
 }
 
 /**
- * '28.5' / '28' / '0' — payable hours as a decimal (CLAUDE.md ruling
+ * '28.5' / '28.0' / '0.0' — payable hours as a decimal (CLAUDE.md ruling
  * 2026-09-22: decimal hours, never '28h 30m'). Every time sits on a 30-minute
- * increment, so the fraction is always .0 or .5; a trailing '.0' is dropped so
- * a column of whole shifts reads as numbers rather than decimals. Rounded to
- * two places as a guard against float drift from repeated addition.
+ * increment, so the fraction is always .0 or .5, and it is always shown, so
+ * whole and half hours line up in a column the way a payroll sheet does.
+ * Rounded to two places first as a guard against float drift from repeated
+ * addition.
  */
 export function formatHours(hours: number): string {
   const rounded = Math.round(hours * 100) / 100;
-  // Avoid '-0' for a zero that arrived as a negative zero.
-  return String(rounded === 0 ? 0 : rounded);
+  // Avoid '-0.0' for a zero that arrived as a negative zero.
+  return (rounded === 0 ? 0 : rounded).toFixed(1);
 }
 
-/** '28.5 hours' / '1 hour' — spoken form, for accessibility labels. */
+/** '28.5 hours' / '1.0 hour' — spoken form, for accessibility labels. */
 export function formatHoursLabel(hours: number): string {
   const text = formatHours(hours);
-  return `${text} ${text === '1' ? 'hour' : 'hours'}`;
+  return `${text} ${text === '1.0' ? 'hour' : 'hours'}`;
 }
