@@ -1,0 +1,35 @@
+name: Supabase keep-alive
+
+# Free-tier Supabase projects pause after a week without activity. This makes
+# one cheap REST request every 3 days so the demo backend stays up.
+#
+# Enabled only where the repo variable SUPABASE_KEEPALIVE is 'true' (the public
+# repo), with secrets EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.
+# Note: GitHub disables scheduled workflows after 60 days with no repo
+# activity — re-enable from the Actions tab if that email arrives.
+
+on:
+  schedule:
+    - cron: '17 3 */3 * *'   # 03:17 UTC every 3rd day of the month
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping Supabase
+    if: vars.SUPABASE_KEEPALIVE == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the REST API
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Supabase secrets are not set"; exit 1
+          fi
+          # RLS returns [] to the anon role, but the request still reaches
+          # Postgres, which is what counts as activity. -f fails on HTTP errors.
+          curl -fsS --retry 3 --retry-delay 10 \
+            "$SUPABASE_URL/rest/v1/branches?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY"
+          echo
