@@ -15,11 +15,10 @@ branches **Riverside** and **Hillside**, and invented staff.
 **Try it:** <https://shift-roster.pages.dev> · Android APK on the
 [Releases](../../releases) page
 
-<!-- TODO before going public: replace both values with the demo account's login (supabase/README.md, step 3). -->
 | Demo login | |
 | --- | --- |
-| Email | `TODO-demo-email` |
-| Password | `TODO-demo-password` |
+| Email | `test123@gmail.com` |
+| Password | `test1234` |
 
 The demo account has full edit rights, so feel free to change things. The
 data is reset whenever the demo seed is re-run, and the rosters are always
