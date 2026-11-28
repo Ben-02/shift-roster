@@ -17,8 +17,8 @@ branches **Riverside** and **Hillside**, and invented staff.
 
 | Demo login | |
 | --- | --- |
-| Email | `DEMO_EMAIL` |
-| Password | `DEMO_PASSWORD` |
+| Email | `demo@example.com` |
+| Password | `test1234` |
 
 The demo account has full edit rights, so feel free to change things. The
 data is reset whenever the demo seed is re-run, and the rosters are always
@@ -26,6 +26,7 @@ generated around the current week.
 
 ## Screenshots
 
+<!-- TODO before going public: add the five PNGs to docs/screenshots/ (what each shows: docs/screenshots/README.md). -->
 | Roster | Add shifts | Edit a shift | Hours report | Staff |
 | --- | --- | --- | --- | --- |
 | ![Roster week view](docs/screenshots/roster.png) | ![Add sheet](docs/screenshots/add-sheet.png) | ![Edit sheet](docs/screenshots/edit-sheet.png) | ![Hours report](docs/screenshots/hours.png) | ![Staff list](docs/screenshots/staff.png) |
@@ -141,7 +142,10 @@ reviewer, using a deliberate split of roles:
    what went wrong.
 
 The git history and the dated rulings in CLAUDE.md show the whole process,
-including the decisions that changed along the way.
+including the decisions that changed along the way. The project began in a
+private repository and moved here with its commit history. The pull requests
+named in its merge commits ("Merge pull request #1" to "#6") lived in that
+original repository, so they can't be opened from here.
 
 ## Running it yourself
 
