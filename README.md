@@ -12,7 +12,7 @@ decided not to adopt it, so it lives on as a personal and portfolio project.
 The demo shows an invented restaurant, **Lantern Noodle House**, with
 branches **Riverside** and **Hillside**, and invented staff.
 
-**Try it:** <https://shift-roster.pages.dev> · Android APK on the
+**Try it:** <https://shift-roster-f35.pages.dev> · Android APK on the
 [Releases](../../releases) page
 
 | Demo login | |
