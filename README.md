@@ -26,7 +26,6 @@ generated around the current week.
 
 ## Screenshots
 
-<!-- TODO before going public: add the five PNGs to docs/screenshots/ (what each shows: docs/screenshots/README.md). -->
 | Roster | Add shifts | Edit a shift | Hours report | Staff |
 | --- | --- | --- | --- | --- |
 | ![Roster week view](docs/screenshots/roster.png) | ![Add sheet](docs/screenshots/add-sheet.png) | ![Edit sheet](docs/screenshots/edit-sheet.png) | ![Hours report](docs/screenshots/hours.png) | ![Staff list](docs/screenshots/staff.png) |
