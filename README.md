@@ -17,7 +17,7 @@ branches **Riverside** and **Hillside**, and invented staff.
 
 | Demo login | |
 | --- | --- |
-| Email | `test123@gmail.com` |
+| Email | `demo@example.com` |
 | Password | `test1234` |
 
 The demo account has full edit rights, so feel free to change things. The
